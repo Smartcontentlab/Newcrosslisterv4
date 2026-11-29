@@ -101,7 +101,8 @@
     return tile.querySelector("[data-et-name='share']") || tile.querySelector("[aria-label*='share' i], [class*='share' i] button, button[class*='share' i], i[class*='share' i]")
       || [...tile.querySelectorAll('button, a, i, span')].find((el) => text(el) === 'share');
   }
-  const toFollowersOption = () => [...document.querySelectorAll("[data-et-name='share_to_followers']")].find(visible)
+  // In the listing's share window Poshmark's option is <a data-et-name="share_poshmark">To My Followers</a>.
+  const toFollowersOption = () => [...document.querySelectorAll("a[data-et-name='share_poshmark'], [data-et-name='share_to_followers']")].find(visible)
     || [...document.querySelectorAll("[role='dialog'] *, .modal *, [class*='modal' i] *, [class*='share' i] *, .dropdown__link")]
       .find((el) => visible(el) && /^(share )?to (my )?followers$/.test(text(el)));
 
@@ -123,7 +124,7 @@
       (button.closest('button, a, [role="button"]') || button).click();
       const option = await waitFor(toFollowersOption, 5000);
       if (!option) { const b = blocker(); if (b) return { shared, stop: b }; document.body.click(); continue; }
-      (option.closest('a, button, li, [role="button"]') || option).click();
+      (option.closest('a, button, [role="button"]') || option.querySelector('a') || option).click();
       await sleep(between(1200, 2200));
       const after = blocker(); if (after) return { shared, stop: after };
       shared.push(listingId(tile));

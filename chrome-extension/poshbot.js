@@ -18,6 +18,7 @@ const DEFAULTS = {
   day: { date: '', share: 0, follow: 0, followBack: 0, cap: { share: 0, follow: 0, followBack: 0 } },
   sharedAt: {}, closets: { queue: [], done: [], current: '', ownerFollowed: false }, lastFeedAt: 0,
   sinceBreak: 0, breakAfter: 30, tabId: null, windowId: null, log: [],
+  cycle: { step: 'share', done: 0, target: 0 },
 };
 const SHARE_GAP_MS = 3 * 60 * 60 * 1000; // never share the same listing twice within 3 hours
 const between = (min, max) => min + Math.random() * (max - min);
@@ -88,17 +89,27 @@ async function ask(tabId, message) {
   return { ok: false, stop: 'error', message: 'The Poshmark page did not answer.' };
 }
 
+// One round = share the whole closet once, then follow people (feed sellers and their followers)
+// for a while, then follow back new followers, then start the next round with sharing again.
+const ROUND = ['share', 'follow', 'followBack'];
+function leftFor(p, task) {
+  if (!p.features[task]) return 0;
+  return Math.max(0, p.day.cap[task] - p.day[task]);
+}
 function pickTask(p) {
-  const left = {
-    share: p.features.share ? p.day.cap.share - p.day.share : 0,
-    followBack: p.features.followBack ? p.day.cap.followBack - p.day.followBack : 0,
-    follow: p.features.follow ? p.day.cap.follow - p.day.follow : 0,
-  };
-  const total = Object.values(left).reduce((a, b) => a + Math.max(0, b), 0);
-  if (total <= 0) return null;
-  let roll = Math.random() * total;
-  for (const [task, n] of Object.entries(left)) { if (n <= 0) continue; roll -= n; if (roll <= 0) return task; }
-  return Object.keys(left).find((k) => left[k] > 0);
+  const step = ROUND.includes(p.cycle?.step) ? p.cycle.step : 'share';
+  for (let i = 0; i < ROUND.length; i += 1) {
+    const task = ROUND[(ROUND.indexOf(step) + i) % ROUND.length];
+    if (leftFor(p, task) > 0) return task;
+  }
+  return null;
+}
+/** Moves the round on to the step after `task` (skipping turned-off or used-up steps next time). */
+async function advanceFrom(task) {
+  const next = ROUND[(ROUND.indexOf(task) + 1) % ROUND.length];
+  const words = { share: 'Next: sharing your closet again.', follow: 'Closet shared. Next: following people from your feed and their followers.', followBack: 'Next: following back new followers.' };
+  await setPosh({ cycle: { step: next, done: 0, target: next === 'follow' ? Math.round(between(40, 70)) : 0 } });
+  await log(words[next]);
 }
 
 async function stopFor(reason, detail) {
@@ -153,6 +164,7 @@ export async function tick({ manual = false } = {}) {
       p = await setPosh({ sharedAt, day: { ...p.day, share: p.day.share + n }, sinceBreak: p.sinceBreak + n });
       await log(n ? `Shared ${n} listing${n === 1 ? '' : 's'} to followers.` : 'Nothing to share right now (all shared in the last 3 hours).');
       if (result.stop && result.stop !== 'stopped') { await stopFor(result.stop, result.message); return; }
+      if (result.exhausted || n === 0) await advanceFrom('share');
     } else if (task === 'followBack') {
       const tabId = await toolTab(`https://poshmark.com/user/${p.me}/followers`);
       const result = await ask(tabId, { type: 'POSH_TASK', task: 'follow', max: session(p.day.cap.followBack - p.day.followBack), ...pace });
@@ -161,6 +173,7 @@ export async function tick({ manual = false } = {}) {
       p = await setPosh({ day: { ...p.day, followBack: n ? p.day.followBack + n : p.day.cap.followBack }, sinceBreak: p.sinceBreak + n });
       await log(n ? `Followed back ${n} new follower${n === 1 ? '' : 's'}.` : 'No new followers to follow back for now.');
       if (result.stop && result.stop !== 'stopped') { await stopFor(result.stop, result.message); return; }
+      await advanceFrom('followBack');
     } else {
       let closets = p.closets;
       if (!closets.current && !closets.queue.length) {
@@ -171,7 +184,7 @@ export async function tick({ manual = false } = {}) {
         closets = { ...closets, queue: fresh };
         await setPosh({ closets, lastFeedAt: Date.now() });
         await log(`Found ${fresh.length} closets in your feed to work through.`);
-        if (!fresh.length) { p = await setPosh({ day: { ...p.day, follow: p.day.cap.follow } }); await schedule(between(60, 180)); return; }
+        if (!fresh.length) { await advanceFrom('follow'); await schedule(between(60, 180)); return; }
       }
       if (!closets.current) closets = { ...closets, current: closets.queue[0], queue: closets.queue.slice(1), ownerFollowed: false };
       const closetName = closets.current;
@@ -191,6 +204,10 @@ export async function tick({ manual = false } = {}) {
       p = await setPosh({ closets, day: { ...p.day, follow: p.day.follow + followed }, sinceBreak: p.sinceBreak + followed });
       await log(`Followed ${followed} from @${closetName}'s closet${exhausted ? ' (done with that closet)' : ''}.`);
       if (stop && stop !== 'stopped') { await stopFor(stop); return; }
+      const cycle = (await getPosh()).cycle ?? { step: 'follow', done: 0, target: 50 };
+      const done = (cycle.done ?? 0) + followed;
+      if (done >= (cycle.target || 50) || (followed === 0 && exhausted)) await advanceFrom('follow');
+      else await setPosh({ cycle: { ...cycle, step: 'follow', done } });
     }
 
     if (manual && !p.on) { await log('Test session finished. Press Start to let it run on its own.'); return; }

@@ -12,8 +12,8 @@ const EVERY_HOURS = [2.5, 4]; // a check every 2.5 to 4 hours
 /** Pages to read. If a site moves its page, the next URL in the list is tried. */
 const PAGES = {
   poshmark: {
-    offers: ['https://poshmark.com/offers/my_offers', 'https://poshmark.com/news'],
-    sales: ['https://poshmark.com/order/sales'],
+    offers: ['https://poshmark.com/offers/my_offers'],
+    sales: ['https://poshmark.com/seller-hub/sales', 'https://poshmark.com/order/sales'],
   },
   depop: {
     offers: ['https://www.depop.com/sellinghub/offers/', 'https://www.depop.com/messages/'],
@@ -61,8 +61,33 @@ async function openAndRead(windowState, url, mode) {
   return { ok: false, stop: 'error', message: 'the page did not answer' };
 }
 
+/** Depop: offers per item (Selling hub > Offers > Review) and each new sold order's item and price. */
+async function readDepop(windowState) {
+  const result = { offers: [], sales: [], offersComplete: false, notes: [] };
+  const offers = await openAndRead(windowState, 'https://www.depop.com/sellinghub/offers/', 'depop-offers');
+  if (!offers.ok && (offers.stop === 'captcha' || offers.stop === 'signed_out')) return { stop: offers.stop };
+  if (offers.ok) { result.offers = offers.rows; result.offersComplete = true; result.notes.push(`offers ${offers.rows.length}`); }
+  else result.notes.push(`offers page: ${offers.message || offers.stop}`);
+
+  const list = await openAndRead(windowState, 'https://www.depop.com/sellinghub/sold-items/', 'depop-sold-list');
+  if (!list.ok) { result.notes.push(`sold page: ${list.message || list.stop}`); return result; }
+  const w = await getWatch();
+  const seen = new Set(w.depopOrdersSeen ?? []);
+  const fresh = list.orders.filter((o) => !o.canceled && !seen.has(o.orderUrl)).slice(0, 8);
+  for (const order of fresh) {
+    const detail = await openAndRead(windowState, order.orderUrl, 'depop-sold-detail');
+    if (!detail.ok || !detail.amount) continue;
+    result.sales.push({ key: new URL(order.orderUrl).pathname, listingUrl: detail.listingUrl, amount: detail.amount, buyer: order.buyer });
+    seen.add(order.orderUrl);
+  }
+  result.seenOrders = [...seen].slice(-200);
+  result.notes.push(`sales ${list.orders.length} (${result.sales.length} new read)`);
+  return result;
+}
+
 /** Reads one site: the first page per mode that loads. Returns null when the site needs the seller. */
 async function readSite(windowState, siteName) {
+  if (siteName === 'depop') return readDepop(windowState);
   const result = { offers: [], sales: [], offersComplete: false, notes: [] };
   for (const mode of ['offers', 'sales']) {
     let done = false;
@@ -70,7 +95,7 @@ async function readSite(windowState, siteName) {
       const page = await openAndRead(windowState, url, mode);
       if (page.ok) {
         result[mode] = page.rows;
-        if (mode === 'offers') result.offersComplete = /my_offers|sellinghub\/offers/.test(url) && page.rows.length > 0;
+        if (mode === 'offers') result.offersComplete = /my_offers/.test(url);
         result.notes.push(`${mode} ${page.rows.length}`);
         done = true; break;
       }
@@ -103,6 +128,7 @@ export async function runWatch({ manual = false } = {}) {
         summary.push(`${label}: needs you`); continue;
       }
       const sync = await api('/offers/sync', auto.key, { marketplace: siteName, offersComplete: found.offersComplete, offers: found.offers, sales: found.sales });
+      if (found.seenOrders) await setWatch({ depopOrdersSeen: found.seenOrders });
       await log(`${label}: ${found.notes.join(', ')}${sync.firstSalesRead ? ' (past sales saved as history)' : ''}.`);
       summary.push(`${label}: ${found.offers.length} offer${found.offers.length === 1 ? '' : 's'}`);
       // Recorded sales get their "delist it now" alert from refreshDelists below.
