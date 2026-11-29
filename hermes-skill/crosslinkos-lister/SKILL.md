@@ -88,6 +88,12 @@ Shay's doc titles are her words, so never change one silently. Check it, and onl
 
 ## Research rules
 
+- **Learn from her sales first**: run `cl lessons` once per batch. Its `pricing` says how close to asking
+  her items really sell by brand and category (e.g. "Brand: Aritzia 78%"): price new similar items so the
+  usual offer lands on the price she wants. Mention any lesson that changed a price in the summary
+  ("priced 15% above comps: her Aritzia sells at ~80% of asking"). Its other lessons (measurements,
+  photos, hashtags, stale items) go in the summary as suggestions when they apply to this batch.
+
 - **Price**: look up SOLD listings, not asking prices: Poshmark sold, eBay sold or completed, and
   Mercari sold for the same brand + item + size. Use 3 to 6 comparable sales. Suggest a list price a
   little above the median, because buyers make offers. Use her price endings: under $25, end in 9 ($19);

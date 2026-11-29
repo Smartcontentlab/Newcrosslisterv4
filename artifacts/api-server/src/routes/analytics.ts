@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { eq } from "drizzle-orm";
-import { db, itemsTable, listingsTable, ordersTable } from "@workspace/db";
+import { db, itemsTable, listingsTable, marketplaceDraftsTable, ordersTable } from "@workspace/db";
 import {
   GetDashboardSummaryResponse,
   GetMarketplaceBreakdownResponse,
@@ -8,8 +8,26 @@ import {
   GetTopCategoriesResponse,
 } from "@workspace/api-zod";
 import { getAuthenticatedUser } from "../lib/auth";
+import { buildSalesInsights } from "../lib/sales-insights";
+import { lessonsForUser } from "../lib/listing-lessons-db";
 
 const router: IRouter = Router();
+
+/** Every sale: listed vs sold price, where, how fast, profit; plus patterns across sales. */
+router.get("/analytics/sales-insights", async (_request, response): Promise<void> => {
+  const userId = getAuthenticatedUser(response).id;
+  const [orders, items, drafts] = await Promise.all([
+    db.select({ id: ordersTable.id, itemId: ordersTable.itemId, marketplace: ordersTable.marketplace, salePrice: ordersTable.salePrice, fees: ordersTable.fees, shippingCost: ordersTable.shippingCost, profit: ordersTable.profit, status: ordersTable.status, createdAt: ordersTable.createdAt }).from(ordersTable).where(eq(ordersTable.userId, userId)),
+    db.select({ id: itemsTable.id, title: itemsTable.title, brand: itemsTable.brand, category: itemsTable.category, price: itemsTable.price, cost: itemsTable.cost, createdAt: itemsTable.createdAt }).from(itemsTable).where(eq(itemsTable.userId, userId)),
+    db.select({ itemId: marketplaceDraftsTable.itemId, marketplace: marketplaceDraftsTable.marketplace, price: marketplaceDraftsTable.price, publishedAt: marketplaceDraftsTable.publishedAt, createdAt: marketplaceDraftsTable.createdAt }).from(marketplaceDraftsTable).where(eq(marketplaceDraftsTable.userId, userId)),
+  ]);
+  response.json(buildSalesInsights(orders, items, drafts));
+});
+
+/** What her own sales say about listing better (used by the copy writer and Hermes too). */
+router.get("/analytics/listing-lessons", async (_request, response): Promise<void> => {
+  response.json(await lessonsForUser(getAuthenticatedUser(response).id));
+});
 
 router.get("/analytics/dashboard", async (_request, response): Promise<void> => {
   const userId = getAuthenticatedUser(response).id;

@@ -1,5 +1,5 @@
 import { getAuto, registerAutopost, runOnce, scheduleNext, setEnabled } from './autopost.js';
-import { getDelists, getWatch, markDelisted, refreshDelists, registerDelistAlerts, registerOffersWatch, runWatch, setWatchOn, verifyDelists } from './offers-watch.js';
+import { delistNow, getDelists, getWatch, markDelisted, refreshDelists, registerDelistAlerts, registerOffersWatch, runWatch, setWatchOn, verifyDelists } from './offers-watch.js';
 import { getPosh, registerPoshbot, resumePosh, setPoshSettings, startPosh, stopPosh, tick as poshTick } from './poshbot.js';
 
 // The live app, plus the older address in case that deployment is repaired.
@@ -130,6 +130,7 @@ registerDelistAlerts();
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
+    if (message?.type === 'DELIST_NOW') { try { sendResponse(await delistNow(message.id)); } catch (error) { sendResponse({ ok: false, message: error instanceof Error ? error.message : 'Delist failed' }); } return; }
     if (message?.type === 'DELIST_GET') { sendResponse({ ok: true, delists: await getDelists() }); return; }
     if (message?.type === 'DELIST_REFRESH') { try { sendResponse({ ok: true, delists: await refreshDelists() }); } catch (error) { sendResponse({ ok: false, message: error instanceof Error ? error.message : 'Could not load' }); } return; }
     if (message?.type === 'DELIST_DONE') { try { sendResponse({ ok: true, delists: await markDelisted(Number(message.id)) }); } catch (error) { sendResponse({ ok: false, message: error instanceof Error ? error.message : 'Could not save' }); } return; }

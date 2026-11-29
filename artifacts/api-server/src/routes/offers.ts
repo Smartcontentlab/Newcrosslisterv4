@@ -209,7 +209,7 @@ router.get("/offers", async (_request, response): Promise<void> => {
     id: itemsTable.id, title: itemsTable.title, price: itemsTable.price, cost: itemsTable.cost, weight: itemsTable.weight,
     status: itemsTable.status, marketplaceDetails: itemsTable.marketplaceDetails,
   }).from(itemsTable).where(and(eq(itemsTable.userId, userId), inArray(itemsTable.id, itemIds))) : [];
-  const drafts = itemIds.length ? await db.select({ itemId: marketplaceDraftsTable.itemId, marketplace: marketplaceDraftsTable.marketplace, price: marketplaceDraftsTable.price, externalUrl: marketplaceDraftsTable.externalUrl })
+  const drafts = itemIds.length ? await db.select({ itemId: marketplaceDraftsTable.itemId, marketplace: marketplaceDraftsTable.marketplace, price: marketplaceDraftsTable.price, externalUrl: marketplaceDraftsTable.externalUrl, publishedAt: marketplaceDraftsTable.publishedAt })
     .from(marketplaceDraftsTable).where(and(eq(marketplaceDraftsTable.userId, userId), inArray(marketplaceDraftsTable.itemId, itemIds))) : [];
 
   const syncs = await db.select({ marketplace: marketplaceOffersTable.marketplace, at: sql<string>`max(${marketplaceOffersTable.lastSeenAt})` })
@@ -222,7 +222,8 @@ router.get("/offers", async (_request, response): Promise<void> => {
       const floor = details.poshSmartSellMode === "minimum_price" ? Number(details.poshMinimumPrice) || null : null;
       return {
         id: item.id, title: item.title, price: item.price, cost: item.cost, weight: item.weight, status: item.status, floor,
-        listings: drafts.filter((d) => d.itemId === item.id).map((d) => ({ marketplace: d.marketplace, price: d.price, url: d.externalUrl })),
+        listings: drafts.filter((d) => d.itemId === item.id && d.price > 0).map((d) => ({ marketplace: d.marketplace, price: d.price, url: d.externalUrl })),
+        listedAt: drafts.filter((d) => d.itemId === item.id && d.publishedAt).map((d) => d.publishedAt as Date).sort((a, b) => a.getTime() - b.getTime())[0] ?? null,
       };
     }),
     lastRead: Object.fromEntries(syncs.map((s) => [s.marketplace, s.at])),

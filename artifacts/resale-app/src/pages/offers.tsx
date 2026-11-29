@@ -146,6 +146,7 @@ export default function Offers() {
               {offer.stale && <span className={`${chip} border-border bg-muted text-muted-foreground`}>Probably expired</span>}
             </div>
             <p className="mt-2 text-sm text-muted-foreground"><span className="text-base font-semibold text-foreground">{money(offer.amount)}</span>{offer.buyer ? ` from @${offer.buyer}` : ''} · seen {ago(offer.firstSeenAt)}</p>
+            {offer.advice && !offer.stale && <p className={`mt-2 border-l-4 pl-3 text-sm ${offer.advice.verdict === 'take' ? 'border-success text-foreground' : offer.advice.verdict === 'pass' ? 'border-destructive text-foreground' : 'border-warning text-foreground'}`}><span className="font-extrabold uppercase tracking-[0.05em] text-[0.7rem]">{offer.advice.verdict === 'take' ? 'Take it' : offer.advice.verdict === 'pass' ? 'Lowball' : 'Counter'}</span> · {offer.advice.note}</p>}
             <p className="mt-1 text-sm text-muted-foreground">You'd keep about <span className="font-semibold text-foreground">{money(offer.net)}</span>{offer.profit != null ? <> · profit <span className={`font-semibold ${offer.profit >= 0 ? 'text-foreground' : 'text-destructive'}`}>{money(offer.profit)}</span></> : null}</p>
           </div>
           <div className="flex flex-wrap gap-2 sm:justify-end">

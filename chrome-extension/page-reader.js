@@ -157,7 +157,44 @@
     return { ok: true, listingUrl: product ? new URL(product, location.origin).href.split('?')[0] : undefined, amount: price };
   }
 
+  // ---------------------------------------------------------------- delist (only when the seller asks)
+  // Poshmark: Edit listing > Availability "Not For Sale" > Update (keeps the listing, hides it; undo any time).
+  // Depop: the listing's "Delete listing" button, then the confirm button in Depop's own dialog.
+  const visibleEl = (el) => Boolean(el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+  async function delistHere() {
+    const stop = blocked(); if (stop && stop !== 'not_found') return { ok: false, stop };
+    if (stop === 'not_found') return { ok: true, done: true, how: 'already gone' };
+    if (site === 'poshmark') {
+      const selector = await waitFor(() => [...document.querySelectorAll('.dropdown__selector--select-tag')].find((e) => visibleEl(e) && /for sale/i.test(e.textContent || '')), 10000);
+      if (!selector) return { ok: false, message: "couldn't find Availability on the edit page" };
+      if (/not for sale/i.test(selector.textContent || '')) return { ok: true, done: true, how: 'already Not For Sale' };
+      selector.click();
+      const nfs = await waitFor(() => [...document.querySelectorAll("a[data-et-name='not_for_sale']")].find(visibleEl), 5000);
+      if (!nfs) return { ok: false, message: "couldn't open the Availability menu" };
+      nfs.click(); await sleep(700);
+      if (!/not for sale/i.test(selector.textContent || '')) return { ok: false, message: "Availability didn't change to Not For Sale" };
+      const update = [...document.querySelectorAll("button[data-et-name='update']")].find(visibleEl);
+      if (!update) return { ok: false, message: "couldn't find the Update button" };
+      update.click();
+      const left = await waitFor(() => !/\/edit-listing\//.test(location.pathname), 12000);
+      if (!left) {
+        const confirm = [...document.querySelectorAll('.modal--in button, [role="dialog"] button')].find((b) => visibleEl(b) && /^(update|list|continue|ok|yes)$/i.test(norm(b.innerText)));
+        if (confirm) { confirm.click(); await waitFor(() => !/\/edit-listing\//.test(location.pathname), 10000); }
+      }
+      return { ok: true, done: true, how: 'set to Not For Sale' };
+    }
+    const del = await waitFor(() => [...document.querySelectorAll('button')].find((b) => visibleEl(b) && (b.getAttribute('aria-label') === 'Delete listing' || /^delete listing$/i.test(norm(b.innerText)))), 10000);
+    if (!del) return { ok: false, message: "couldn't find Delete listing (is this your listing page?)" };
+    del.click();
+    const confirm = await waitFor(() => [...document.querySelectorAll('[role="dialog"] button, [class*="modal" i] button')].find((b) => visibleEl(b) && /^(delete|delete listing|yes,? delete( it)?|confirm)$/i.test(norm(b.innerText)) && b !== del), 6000);
+    if (!confirm) return { ok: false, message: "Depop's confirm button didn't appear" };
+    confirm.click();
+    await sleep(3000);
+    return { ok: true, done: true, how: 'deleted' };
+  }
+
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message?.type === 'DELIST_HERE') { delistHere().then(sendResponse).catch((e) => sendResponse({ ok: false, message: e instanceof Error ? e.message : 'delist failed' })); return true; }
     if (message?.type !== 'READ_PAGE') return false;
     const special = { 'depop-offers': depopOffers, 'depop-sold-list': depopSoldList, 'depop-sold-detail': depopSoldDetail }[message.mode];
     if (special) { special().then(sendResponse).catch((error) => sendResponse({ ok: false, stop: 'error', message: error instanceof Error ? error.message : 'read failed' })); return true; }

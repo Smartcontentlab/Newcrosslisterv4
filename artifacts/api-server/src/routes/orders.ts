@@ -17,14 +17,10 @@ import {
 } from "@workspace/api-zod";
 
 export const DEFAULT_SHIPPING_STEPS = [
-  { key: "locate", label: "Locate item", completed: false, completedAt: null },
-  { key: "verify", label: "Verify condition", completed: false, completedAt: null },
-  { key: "package", label: "Package item", completed: false, completedAt: null },
-  { key: "print_label", label: "Print shipping label", completed: false, completedAt: null },
-  { key: "ship", label: "Ship package", completed: false, completedAt: null },
-  { key: "mark_shipped", label: "Mark shipped", completed: false, completedAt: null },
-  { key: "tracking_uploaded", label: "Tracking uploaded", completed: false, completedAt: null },
-  { key: "buyer_notified", label: "Buyer notified", completed: false, completedAt: null },
+  { key: "locate", label: "Pull", completed: false, completedAt: null },
+  { key: "package", label: "Pack", completed: false, completedAt: null },
+  { key: "print_label", label: "Print label", completed: false, completedAt: null },
+  { key: "mark_shipped", label: "Shipped", completed: false, completedAt: null },
 ];
 
 const router: IRouter = Router();

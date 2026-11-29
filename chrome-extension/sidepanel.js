@@ -197,10 +197,18 @@ function renderDelists(d) {
   const tasks = d?.tasks ?? [];
   const box = document.querySelector('#delists');
   box.hidden = tasks.length === 0;
-  document.querySelector('#delist-list').innerHTML = tasks.map((t) => `<div class="delist"><div><strong>${escapeHtml(t.itemTitle)}</strong></div><p class="meta">Sold on ${escapeHtml(siteName(t.soldOn) || 'another site')}${t.soldFor ? ` for $${Number(t.soldFor).toFixed(2)}` : ''} · still listed on <strong>${escapeHtml(siteName(t.marketplace))}</strong></p><div class="row">${t.listingUrl ? `<button class="primary" data-open="${escapeHtml(t.listingUrl)}">Open ${escapeHtml(siteName(t.marketplace))} listing</button>` : `<button data-open="https://crosslinkos.vercel.app/orders">Open Orders</button>`}<button class="accent" data-done="${t.id}">I delisted it</button></div></div>`).join('');
+  document.querySelector('#delist-list').innerHTML = tasks.map((t) => `<div class="delist"><div><strong>${escapeHtml(t.itemTitle)}</strong></div><p class="meta">Sold on ${escapeHtml(siteName(t.soldOn) || 'another site')}${t.soldFor ? ` for $${Number(t.soldFor).toFixed(2)}` : ''} · still listed on <strong>${escapeHtml(siteName(t.marketplace))}</strong></p><div class="row">${t.listingUrl && ['poshmark', 'depop'].includes(t.marketplace) ? `<button class="primary" data-delist="${t.id}">Delist it for me</button>` : ''}${t.listingUrl ? `<button data-open="${escapeHtml(t.listingUrl)}">Open listing</button>` : `<button data-open="https://crosslinkos.vercel.app/orders">Open Orders</button>`}<button class="accent" data-done="${t.id}">I did it</button></div></div>`).join('');
 }
 document.querySelector('#delist-list').addEventListener('click', async (event) => {
-  const open = event.target.closest('[data-open]'); const done = event.target.closest('[data-done]');
+  const open = event.target.closest('[data-open]'); const done = event.target.closest('[data-done]'); const delist = event.target.closest('[data-delist]');
+  if (delist) {
+    delist.disabled = true; delist.textContent = 'Delisting…';
+    const status = document.querySelector('#delist-status'); status.textContent = 'Delisting in a small window (it closes by itself)…';
+    const r = await chrome.runtime.sendMessage({ type: 'DELIST_NOW', id: delist.dataset.delist });
+    status.textContent = r?.ok ? `Done: ${r.how}.` : (r?.message || 'Could not delist.');
+    if (r?.ok) renderDelists(r.delists); else { delist.disabled = false; delist.textContent = 'Delist it for me'; }
+    return;
+  }
   if (open) { void chrome.tabs.create({ url: open.dataset.open }); return; }
   if (done) {
     done.disabled = true;

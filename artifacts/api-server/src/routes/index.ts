@@ -12,6 +12,7 @@ import workflowRouter from "./workflow";
 import buyScannerRouter from "./buy-scanner";
 import autopilotRouter from "./autopilot";
 import offersRouter from "./offers";
+import fulfillmentRouter from "./fulfillment";
 import { requireAuth } from "../lib/auth";
 
 const router: IRouter = Router();
@@ -30,5 +31,6 @@ router.use(workflowRouter);
 router.use(buyScannerRouter);
 router.use(autopilotRouter);
 router.use(offersRouter);
+router.use(fulfillmentRouter);
 
 export default router;

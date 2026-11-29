@@ -842,6 +842,11 @@ def estimate_msrp(item_id: int, replace: bool = False) -> dict:
     return {"originalPrice": None, "source": f"not estimated: {result.get('reason', 'no brand')}. Add it yourself: cl update {item_id} --original-price N"}
 
 
+def cmd_lessons(_args) -> None:
+    """What Shay's own sales say: how close to asking things sell (by brand/category), what helped them sell."""
+    print(json.dumps(api("GET", "/analytics/listing-lessons"), indent=2))
+
+
 def cmd_needs_msrp(_args) -> None:
     """Items sent from the folders that still have no original price, with what Hermes needs to look it up."""
     out = []
@@ -966,6 +971,7 @@ def main() -> None:
     sub.add_parser("ingest-all").set_defaults(run=cmd_ingest_all)
     p = sub.add_parser("redoc"); p.add_argument("ids", nargs="+", help="item ids, or: all"); p.set_defaults(run=cmd_redoc)
     sub.add_parser("needs-msrp").set_defaults(run=cmd_needs_msrp)
+    sub.add_parser("lessons").set_defaults(run=cmd_lessons)
     p = sub.add_parser("msrp"); p.add_argument("ids", nargs="+", help="item ids, or: all"); p.add_argument("--replace", action="store_true", help="replace an original price already set"); p.set_defaults(run=cmd_msrp)
     p = sub.add_parser("recopy"); p.add_argument("ids", nargs="+", help="item ids, or: all"); p.set_defaults(run=cmd_recopy)
     p = sub.add_parser("item"); p.add_argument("id", type=int); p.set_defaults(run=cmd_item)

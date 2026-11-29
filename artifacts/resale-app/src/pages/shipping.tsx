@@ -1,120 +1,88 @@
-import { useListShippingTasks, useUpdateShippingTask, getListShippingTasksQueryKey, getListOrdersQueryKey, getGetDashboardSummaryQueryKey } from '@workspace/api-client-react';
-import { useQueryClient } from '@tanstack/react-query';
-import { Link } from 'wouter';
-import { Check, Circle } from 'lucide-react';
-import { useToast } from '@/hooks/use-toast';
 import { PageHeader } from '@/components/PageHeader';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, ArrowRight, Truck } from 'lucide-react';
+import { Link } from 'wouter';
+import { useToast } from '@/hooks/use-toast';
+import { apiFetch } from '@/lib/supabase';
+
+type Stage = 'sold' | 'pulled' | 'packed' | 'printed' | 'shipped';
+type Card = {
+  orderId: number; itemTitle: string; sku: string | null; marketplace: string; buyer: string | null;
+  soldFor: number; listedAt: number; percentOfList: number | null; profit: number; soldAt: string; stage: Stage;
+};
+
+// Shay's flow: SOLD -> PULL -> PACK -> PRINT -> SHIPPED. Each column's button moves a card to the next.
+const COLUMNS: { stage: Stage; title: string; hint: string; next: string }[] = [
+  { stage: 'sold', title: 'Sold', hint: 'Find it on the rack', next: 'Pulled' },
+  { stage: 'pulled', title: 'Pulled', hint: 'Pack it', next: 'Packed' },
+  { stage: 'packed', title: 'Packed', hint: 'Print the label', next: 'Label printed' },
+  { stage: 'printed', title: 'Label printed', hint: 'Drop it off or scan the QR', next: 'Shipped' },
+  { stage: 'shipped', title: 'Shipped', hint: 'Last 7 days', next: '' },
+];
+const ORDER: Stage[] = COLUMNS.map((c) => c.stage);
+const money = (v: number) => `$${Number(v || 0).toFixed(2)}`;
+const site = (m: string) => ({ poshmark: 'Poshmark', depop: 'Depop', mercari: 'Mercari', ebay: 'eBay' }[m] ?? m);
+const ageOf = (iso: string) => { const d = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000); return d <= 0 ? 'today' : d === 1 ? '1 day ago' : `${d} days ago`; };
 
 export default function Shipping() {
-  const { data: tasks, isLoading } = useListShippingTasks();
-  const updateTask = useUpdateShippingTask();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [busy, setBusy] = useState<number | null>(null);
+  const query = useQuery({
+    queryKey: ['fulfillment'],
+    queryFn: async () => { const r = await apiFetch('/api/fulfillment'); const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Could not load'); return d as Card[]; },
+    refetchInterval: 2 * 60 * 1000,
+  });
+  const cards = query.data ?? [];
+  const open = cards.filter((c) => c.stage !== 'shipped').length;
 
-  const handleStepToggle = (taskId: number, stepKey: string, completed: boolean) => {
-    const task = tasks?.find(t => t.id === taskId);
-    if (!task) return;
-
-    const updatedSteps = task.steps.map(step => 
-      step.key === stepKey ? { ...step, completed } : step
-    );
-
-    updateTask.mutate(
-      { id: taskId, data: { steps: updatedSteps } },
-      {
-        onSuccess: () => {
-          toast({ title: 'Saved' });
-          queryClient.invalidateQueries({ queryKey: getListShippingTasksQueryKey() });
-          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
-        },
-      }
-    );
+  const move = async (card: Card, stage: Stage) => {
+    setBusy(card.orderId);
+    try {
+      const r = await apiFetch(`/api/fulfillment/${card.orderId}/stage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stage }) });
+      const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Could not save');
+      await queryClient.invalidateQueries({ queryKey: ['fulfillment'] });
+      void queryClient.invalidateQueries({ queryKey: ['/api/orders'] });
+      if (stage === 'shipped') toast({ title: 'Marked shipped', description: card.itemTitle });
+    } catch (e) { toast({ title: 'Not saved', description: e instanceof Error ? e.message : 'Retry', variant: 'destructive' }); } finally { setBusy(null); }
   };
-
-  if (isLoading) return <div className="h-32 bg-muted rounded-none animate-pulse" />;
-
-  const activeTasks = tasks?.filter(t => !t.steps.every(s => s.completed)) || [];
-  const doneTasks = tasks?.filter(t => t.steps.every(s => s.completed)) || [];
 
   return (
     <div className="space-y-6">
       <PageHeader
-        label="Sales / pull · print · pack · ship"
-        title="Shipping"
-        description={`${activeTasks.length} sale${activeTasks.length === 1 ? '' : 's'} waiting for a shipping action.`}
-        actions={<Link href="/orders" className="inline-flex h-11 items-center rounded-none border border-foreground px-5 text-xs font-extrabold uppercase tracking-[0.05em] hover:bg-muted">Sold & delisting status</Link>}
+        label="Sales / sold · pull · pack · print · ship"
+        title="Fulfillment"
+        badge={open ? `${open} to ship` : undefined}
+        description="Every sale lands in Sold by itself (recorded by you, Hermes or the Offers & Sales watch). Move each one along as you go."
+        actions={<Link href="/offers" className="inline-flex h-11 items-center rounded-none border border-foreground px-5 text-xs font-extrabold uppercase tracking-[0.05em] hover:bg-muted">Offers & sales</Link>}
       />
-
-      <div className="space-y-6">
-        {!tasks?.length ? (
-          <div className="glass-card p-12 rounded-none text-center border-dashed border-border">
-            <p className="font-sans font-bold text-muted-foreground">No fulfillment tasks</p>
-          </div>
-        ) : (
-          <>
-            {activeTasks.map(task => (
-              <div key={task.id} className="glass-card-glow rounded-none overflow-hidden border border-border bg-success-tint">
-                <div className="p-5 border-b border-border flex items-start justify-between bg-muted">
-                  <div>
-                    <h3 className="font-sans font-bold text-lg text-foreground">{task.itemTitle || 'Untitled Order'}</h3>
-                    <p className="text-xs font-pixel text-foreground mt-1">{task.orderMarketplace}</p>
-                  </div>
-                  <div className="text-right text-xs font-sans text-muted-foreground space-y-2">
-                    <p>Buyer: <span className="font-bold text-foreground">{task.orderBuyerName}</span></p>
-                    <div className="flex items-center gap-2 justify-end" data-testid={`progress-task-${task.id}`}>
-                      <div className="w-24 h-1.5 rounded-none bg-muted overflow-hidden">
-                        <div
-                          className="h-full rounded-none bg-success transition-all duration-300"
-                          style={{ width: `${(task.steps.filter(s => s.completed).length / task.steps.length) * 100}%` }}
-                        />
-                      </div>
-                      <span className="font-pixel text-[10px] text-foreground">
-                        {task.steps.filter(s => s.completed).length}/{task.steps.length}
-                      </span>
+      {query.isLoading ? <div className="h-64 animate-pulse border border-border bg-muted" />
+        : query.isError ? <p className="text-sm text-destructive">{query.error instanceof Error ? query.error.message : 'Could not load.'}</p>
+        : !cards.length ? <div className="border-2 border-dashed border-border bg-card p-12 text-center"><Truck className="mx-auto text-muted-foreground" size={26} /><p className="mt-3 font-semibold">Nothing to ship.</p><p className="mt-1 text-sm text-muted-foreground">New sales show up here by themselves.</p></div>
+        : <div className="grid gap-4 overflow-x-auto pb-2 lg:grid-cols-5">
+          {COLUMNS.map((column) => {
+            const list = cards.filter((c) => c.stage === column.stage);
+            return <section key={column.stage} className="min-w-[230px] border-2 border-border bg-muted" aria-label={column.title}>
+              <header className="border-b border-border px-4 py-3"><p className="text-xs font-extrabold uppercase tracking-[0.08em]">{column.title} <span className="text-muted-foreground">· {list.length}</span></p><p className="mt-0.5 text-xs text-muted-foreground">{column.hint}</p></header>
+              <div className="space-y-3 p-3">
+                {list.map((card) => {
+                  const index = ORDER.indexOf(card.stage);
+                  return <article key={card.orderId} className="border border-border bg-card p-3">
+                    <p className="font-semibold leading-snug text-foreground">{card.itemTitle}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{site(card.marketplace)}{card.buyer ? ` · @${card.buyer}` : ''} · sold {ageOf(card.soldAt)}{card.sku ? ` · ${card.sku}` : ''}</p>
+                    <p className="mt-2 text-sm"><span className="font-semibold">{money(card.soldFor)}</span>{card.listedAt ? <span className="text-muted-foreground"> · listed {money(card.listedAt)}{card.percentOfList != null && card.percentOfList < 100 ? ` (${card.percentOfList}%)` : card.percentOfList === 100 ? ' (full price)' : ''}</span> : null}</p>
+                    <p className="text-xs text-muted-foreground">Profit {money(card.profit)}</p>
+                    <div className="mt-3 flex gap-2">
+                      {index > 0 && <button type="button" aria-label={`Back to ${COLUMNS[index - 1].title}`} disabled={busy === card.orderId} onClick={() => void move(card, ORDER[index - 1])} className="h-9 border border-border px-2 text-muted-foreground hover:bg-muted disabled:opacity-50"><ArrowLeft size={14} /></button>}
+                      {column.next && <button type="button" disabled={busy === card.orderId} onClick={() => void move(card, ORDER[index + 1])} className="inline-flex h-9 flex-1 items-center justify-center gap-1 border-2 border-foreground bg-primary px-2 text-[0.7rem] font-extrabold uppercase tracking-[0.05em] text-primary-foreground hover:bg-accent-hover disabled:opacity-50">{column.next} <ArrowRight size={14} /></button>}
                     </div>
-                  </div>
-                </div>
-                
-                <div className="p-2 space-y-1">
-                  {task.steps.map((step, idx) => (
-                    <button
-                      key={step.key}
-                      onClick={() => handleStepToggle(task.id, step.key, !step.completed)}
-                      className="w-full flex items-center gap-4 p-3 rounded-none hover:bg-muted transition-colors group text-left"
-                    >
-                      <div className={`w-5 h-5 rounded-full flex items-center justify-center border transition-all ${
-                        step.completed ? 'bg-success border-border text-success-foreground' : 'border-muted-foreground/50 group-hover:border-border'
-                      }`}>
-                        {step.completed && <Check size={12} strokeWidth={3} />}
-                      </div>
-                      <div className="flex-1">
-                        <p className={`font-sans text-sm font-semibold transition-colors ${step.completed ? 'text-muted-foreground line-through' : 'text-foreground'}`}>
-                          {step.label}
-                        </p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
+                  </article>;
+                })}
               </div>
-            ))}
-
-            {doneTasks.length > 0 && (
-              <div className="pt-8">
-                <h3 className="text-xs font-sans font-bold text-muted-foreground uppercase tracking-widest mb-4">Completed ({doneTasks.length})</h3>
-                <div className="space-y-2">
-                  {doneTasks.map(task => (
-                    <div key={task.id} className="px-4 py-3 rounded-none border border-border bg-muted flex items-center justify-between opacity-50">
-                      <span className="font-sans text-sm line-through text-muted-foreground">{task.itemTitle}</span>
-                      <Check size={14} className="text-muted-foreground" />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </>
-        )}
-      </div>
+            </section>;
+          })}
+        </div>}
     </div>
   );
 }

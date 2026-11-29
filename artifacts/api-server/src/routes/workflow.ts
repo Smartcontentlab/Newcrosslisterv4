@@ -1,3 +1,4 @@
+import { lessonsForUser } from "../lib/listing-lessons-db";
 import { Router, type IRouter } from "express";
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -89,11 +90,19 @@ function savedCopyFor(item: typeof itemsTable.$inferSelect, platform: string): S
   if (typeof description !== "string" || !description.trim()) return null;
   return { title: typeof title === "string" && title.trim() ? title : item.title, description, hashtags: Array.isArray(hashtags) ? hashtags.filter((tag): tag is string => typeof tag === "string") : [] };
 }
+/** Lessons from her sales that are about the listing copy itself (hashtags, measurements), for the writer. */
+async function copyLessons(userId: string): Promise<string[]> {
+  try {
+    const { lessons, basedOn } = await lessonsForUser(userId);
+    return basedOn.sales >= 3 ? lessons.filter((l) => /hashtag|measurement/i.test(l)) : [];
+  } catch { return []; }
+}
 type DraftContent = { title: string; description: string; tags: string[]; usedFallback: boolean; origin: "seller" | "ai" | "template"; reason?: string };
 /** Drafts use, in order: the seller's saved copy, fresh AI copy, or the plain template (flagged so the UI can say so). */
 async function draftContentFor(item: typeof itemsTable.$inferSelect): Promise<Record<string, DraftContent>> {
   const facts = factsFromItem(item);
   const missing = PLATFORMS.filter((platform) => !savedCopyFor(item, platform));
+  if (missing.length) facts.lessons = await copyLessons(item.userId);
   const generated: Record<string, PlatformCopy> = missing.length ? await generateAllCopy(facts, missing) : {};
   const out: Record<string, DraftContent> = {};
   for (const platform of PLATFORMS) {
@@ -230,7 +239,7 @@ router.post("/workflow/listing-copy", async (request, response): Promise<void> =
   const parsed = copyBody.safeParse(request.body);
   if (!parsed.success) { response.status(400).json({ error: "Add an item title first. The writer works from the facts you enter." }); return; }
   const { platforms, ...facts } = parsed.data;
-  const copies = await generateAllCopy(facts, platforms);
+  const copies = await generateAllCopy({ ...facts, lessons: await copyLessons(getAuthenticatedUser(response).id) }, platforms);
   const template = Object.values(copies).filter((copy) => copy.source === "template");
   response.json({
     copies, trendsAsOf: TRENDS_AS_OF,

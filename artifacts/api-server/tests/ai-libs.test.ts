@@ -244,3 +244,44 @@ console.log(`\n${passed} tests passed`);
   assert.equal(titleFromSlug("https://www.depop.com/products/vibehuntingsf-aritzia-cream-cardigan-1a2b/"), "Aritzia Cream Cardigan");
   console.log("ok  - offers inbox matching (9 checks)");
 }
+
+// ------------------------------------------------------------------ sales insights
+{
+  const { buildSalesInsights } = await import("../src/lib/sales-insights");
+  const d = (s: string) => new Date(s);
+  const out = buildSalesInsights(
+    [{ id: 1, itemId: 1, marketplace: "depop", salePrice: 35, fees: 1.6, shippingCost: 0, profit: 25.4, status: "awaiting_shipment", createdAt: d("2026-11-28T12:00:00Z") },
+     { id: 2, itemId: 2, marketplace: "poshmark", salePrice: 20, fees: 4, shippingCost: 0, profit: 12, status: "cancelled", createdAt: d("2026-11-28T12:00:00Z") }],
+    [{ id: 1, title: "Aritzia Cardigan", brand: "Aritzia", category: "Sweaters", price: 45, cost: 8, createdAt: d("2026-11-20T12:00:00Z") },
+     { id: 2, title: "X", brand: null, category: null, price: 20, cost: 4, createdAt: d("2026-11-20T12:00:00Z") }],
+    [{ itemId: 1, marketplace: "depop", price: 45, publishedAt: d("2026-11-24T12:00:00Z"), createdAt: d("2026-11-24T12:00:00Z") },
+     { itemId: 1, marketplace: "poshmark", price: 48, publishedAt: d("2026-11-24T12:00:00Z"), createdAt: d("2026-11-24T12:00:00Z") }],
+  );
+  assert.equal(out.rows.length, 1);
+  assert.equal(out.rows[0].percentOfList, 78);
+  assert.equal(out.rows[0].offerTaken, true);
+  assert.equal(out.rows[0].daysToSell, 4);
+  assert.deepEqual(out.rows[0].otherSites, ["poshmark"]);
+  assert.equal(out.byPriceBand[0].key, "$25–49");
+  console.log("ok  - sales insights (6 checks)");
+}
+
+// ------------------------------------------------------------------ listing lessons
+{
+  const { buildLessons } = await import("../src/lib/listing-lessons");
+  const d = (s: string) => new Date(s);
+  const item = (id: number, m: string | null, photos: number, tags: string[]) => ({ id, brand: "Aritzia", category: "Sweaters", price: 45, status: "sold", createdAt: d("2026-10-01"), measurements: m, photos, hashtags: tags });
+  const items = [item(1, "Pit 20", 8, ["#aritzia", "cozy"]), item(2, "Pit 21", 8, ["aritzia"]), item(3, null, 3, [])];
+  const sales = [
+    { itemId: 1, marketplace: "depop", salePrice: 36, listedPrice: 45, listedAt: d("2026-11-01"), soldAt: d("2026-11-03") },
+    { itemId: 2, marketplace: "depop", salePrice: 35, listedPrice: 45, listedAt: d("2026-11-01"), soldAt: d("2026-11-04") },
+    { itemId: 3, marketplace: "poshmark", salePrice: 40, listedPrice: 45, listedAt: d("2026-10-01"), soldAt: d("2026-11-10") },
+  ];
+  const out = buildLessons(items, sales, d("2026-11-28"));
+  assert.equal(out.basedOn.sales, 3);
+  assert.ok(out.lessons.some((l) => /with measurements sold faster/.test(l)));
+  assert.ok(out.lessons.some((l) => /#aritzia/.test(l)));
+  assert.ok(out.pricing.some((p) => p.group === "Brand: Aritzia" && p.percentOfAsking === 82));
+  assert.ok(buildLessons(items, sales.slice(0, 1)).lessons[0].startsWith("Not enough"));
+  console.log("ok  - listing lessons (5 checks)");
+}

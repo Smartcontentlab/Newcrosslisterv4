@@ -14,7 +14,7 @@ import { PLAYBOOKS, PLATFORMS, relevantTrends, seasonWords, WATCHED_BRANDS, TREN
 export type CopyFacts = {
   title: string; description?: string; brand?: string; model?: string; category?: string; subcategory?: string; department?: string;
   size?: string; color?: string; secondaryColor?: string; condition: string; measurements?: string; material?: string; pattern?: string;
-  fit?: string; style?: string; flaws?: string; includedItems?: string; authenticity?: string; bundleInfo?: string; originalPrice?: string; tags?: string[];
+  fit?: string; style?: string; flaws?: string; includedItems?: string; authenticity?: string; bundleInfo?: string; originalPrice?: string; tags?: string[]; lessons?: string[];
 };
 
 export type PlatformCopy = {
@@ -277,6 +277,7 @@ function buildMessages(platform: Platform, facts: CopyFacts, now: Date) {
     factList(facts).map(([label, value]) => `${label}: ${value}`).join("\n"),
     trends.length ? `\nTRENDING ON ${p.label.toUpperCase()} THAT MAY FIT THIS ITEM (from ${p.label}'s own reports, checked ${TRENDS_AS_OF}). Use a word only if it is honestly true for this item:\n${trends.map((trend) => `- ${trend.source}: ${trend.words.join(", ")}`).join("\n")}` : "",
     `\nSEASON WORDS (optional, only if they suit the item): ${seasonWords(now).join(", ")}`,
+    facts.lessons?.length ? `\nWHAT HAS WORKED IN THIS SELLER'S OWN SALES (style guidance only; never add a fact the SELLER FACTS don't have):\n${facts.lessons.slice(0, 4).map((l) => `- ${l}`).join("\n")}` : "",
     status.length ? `\nSTATUS HASHTAGS YOU MAY USE (supported by the facts): ${status.join(" ")}` : "\nDo not use status hashtags such as #NWT or #EUC.",
     "\nWrite the JSON now.",
   ].filter(Boolean).join("\n");

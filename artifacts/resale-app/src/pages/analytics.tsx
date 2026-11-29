@@ -6,6 +6,7 @@ import {
 } from '@workspace/api-client-react';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { PageHeader } from '@/components/PageHeader';
+import { SalesInsights } from '@/components/SalesInsights';
 
 const money = (value: number | undefined, digits = 0) =>
   `$${(value ?? 0).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
@@ -121,6 +122,7 @@ export default function Analytics() {
           ))}
         </section>
       )}
+      <SalesInsights />
     </div>
   );
 }

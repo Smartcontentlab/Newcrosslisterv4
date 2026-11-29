@@ -38,7 +38,7 @@ const browseItems: NavItem[] = [
 
 const toolItems: NavItem[] = [
   { path: '/listing-studio', label: 'Listing studio', icon: <PlusSquare size={16} />, code: '06' },
-  { path: '/shipping', label: 'Shipping', icon: <Truck size={16} />, code: '07' },
+  { path: '/shipping', label: 'Fulfillment', icon: <Truck size={16} />, code: '07' },
   { path: '/connections', label: 'Marketplaces', icon: <PlugZap size={16} />, code: '08' },
   { path: '/analytics', label: 'Analytics', icon: <BarChart3 size={16} />, code: '09' },
   { path: '/ai-assistant', label: 'AI assistant', icon: <SparklesIcon size={16} />, code: '10' },

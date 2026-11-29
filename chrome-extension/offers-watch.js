@@ -7,7 +7,7 @@ import { getPosh, isPoshBusy } from './poshbot.js';
 
 const API = 'https://crosslinkos.vercel.app/api';
 const ALARM = 'crosslinkos-offers-watch';
-const EVERY_HOURS = [2.5, 4]; // a check every 2.5 to 4 hours
+const EVERY_HOURS = [0.75, 1.25]; // a check about every hour (offers expire in ~a day)
 
 /** Pages to read. If a site moves its page, the next URL in the list is tried. */
 const PAGES = {
@@ -210,7 +210,9 @@ export async function refreshDelists({ notifyNew = true } = {}) {
         type: 'basic', iconUrl: 'icon-128.png', priority: 2, requireInteraction: true,
         title: `Sold on ${siteLabel(task.soldOn)}${task.soldFor ? `: $${task.soldFor}` : ''} · delist it from ${siteLabel(task.marketplace)}`,
         message: `${task.itemTitle}. Remove it from ${siteLabel(task.marketplace)} now so it can't sell twice.`,
-        buttons: [{ title: task.listingUrl ? `Open the ${siteLabel(task.marketplace)} listing` : 'Open CrossLinkOS Orders' }],
+        buttons: task.listingUrl && ['poshmark', 'depop'].includes(task.marketplace)
+          ? [{ title: `Delist it for me on ${siteLabel(task.marketplace)}` }, { title: 'Open the listing' }]
+          : [{ title: 'Open CrossLinkOS Orders' }],
       });
     } catch { /* optional */ }
   }
@@ -250,6 +252,43 @@ export async function verifyDelists(sharedWindow) {
   return { checked: toCheck.length, closed };
 }
 
+/** Delists one sold item from the site it is still on, then confirms it is gone. Seller-initiated only. */
+export async function delistNow(id) {
+  const task = (await getDelists()).tasks.find((t) => t.id === Number(id));
+  if (!task) return { ok: false, message: 'That delist task is already done.' };
+  if (!task.listingUrl) return { ok: false, message: `CrossLinkOS doesn't have the ${siteLabel(task.marketplace)} link for this item. Open it there and delist it by hand.` };
+  let target = task.listingUrl;
+  if (task.marketplace === 'poshmark') {
+    const posh = /\/listing\/[^/?#]*-([0-9a-f]{16,})/i.exec(task.listingUrl)?.[1];
+    if (!posh) return { ok: false, message: 'Could not read the Poshmark listing id from its link.' };
+    target = `https://poshmark.com/edit-listing/${posh}`;
+  } else if (task.marketplace === 'depop') {
+    target = task.listingUrl.replace(/\/manage\/?$/, '/');
+  } else {
+    return { ok: false, message: `Delisting on ${siteLabel(task.marketplace)} isn't automated yet.` };
+  }
+  const windowState = { tabId: 0, windowId: 0 };
+  try {
+    await openAndRead(windowState, target, 'listing'); // loads the page (read only)
+    let result = { ok: false, message: 'the page did not answer' };
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try { result = await chrome.tabs.sendMessage(windowState.tabId, { type: 'DELIST_HERE' }); break; } catch { await new Promise((r) => setTimeout(r, 1500)); }
+    }
+    if (!result.ok) { await log(`Couldn't delist ${task.itemTitle} on ${siteLabel(task.marketplace)}: ${result.message || result.stop}.`); return { ok: false, message: `${result.message || result.stop}. Open the listing and delist it by hand.` }; }
+    await new Promise((r) => setTimeout(r, 2500));
+    const check = await openAndRead(windowState, task.listingUrl, 'listing');
+    if (check.ok && check.gone) {
+      await markDelisted(task.id, `Delisted by the CrossLinkOS extension (${result.how}) on ${new Date().toLocaleString()}.`);
+      await log(`Delisted ${task.itemTitle} from ${siteLabel(task.marketplace)} (${result.how}).`);
+      return { ok: true, how: result.how, delists: await getDelists() };
+    }
+    await log(`Tried to delist ${task.itemTitle} on ${siteLabel(task.marketplace)}, but the listing still looks live.`);
+    return { ok: false, message: 'Tried, but the listing still looks live. Check it there.' };
+  } finally {
+    if (windowState.windowId) await chrome.windows.remove(windowState.windowId).catch(() => undefined);
+  }
+}
+
 export function registerDelistAlerts() {
   const openFor = async (notificationId) => {
     if (!notificationId.startsWith('delist-')) return;
@@ -259,7 +298,17 @@ export function registerDelistAlerts() {
     chrome.notifications.clear(notificationId);
   };
   chrome.notifications.onClicked.addListener((id) => { void openFor(id); });
-  chrome.notifications.onButtonClicked.addListener((id) => { void openFor(id); });
+  chrome.notifications.onButtonClicked.addListener(async (id, index) => {
+    if (!id.startsWith('delist-')) return;
+    const task = (await getDelists()).tasks.find((t) => t.id === Number(id.slice(7)));
+    if (index === 0 && task?.listingUrl && ['poshmark', 'depop'].includes(task.marketplace)) {
+      chrome.notifications.clear(id);
+      const result = await delistNow(task.id);
+      notify(result.ok ? 'Delisted' : 'Could not delist', result.ok ? `${task.itemTitle} is off ${siteLabel(task.marketplace)} (${result.how}).` : `${task.itemTitle}: ${result.message}`);
+      return;
+    }
+    void openFor(id);
+  });
   chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === DELIST_ALARM) void refreshDelists().catch(() => undefined); });
   const ensure = async () => { await chrome.alarms.create(DELIST_ALARM, { delayInMinutes: 1, periodInMinutes: 20 }); };
   chrome.runtime.onStartup.addListener(() => { void ensure(); });
