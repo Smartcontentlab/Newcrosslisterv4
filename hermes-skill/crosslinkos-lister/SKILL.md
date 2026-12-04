@@ -58,7 +58,7 @@ python3 ~/crosslinkos/hermes-skill/crosslinkos-lister/scripts/crosslinkos.py <co
    - `approve all` / `approve 12 14`: `cl approve <id>` for each. Report what `notReady` says.
    - `approve 12 poshmark`: `cl approve 12 --only poshmark`
    - `change 12 price 45` (or any field): `cl update 12 --price 45`, then confirm.
-   - `change 12 lowest 35`: `cl update 12 --lowest 35` (Poshmark accepts offers down to $35).
+   - `change 12 lowest 35`: `cl update 12 --lowest 35` (her floor for offer advice; Smart Sell stays off).
    - `skip 13`: do nothing; it stays in CrossLinkOS as Ready to push.
    - `undo 12`: `cl unapprove 12`
    - `use title 12`: `cl update 12 --title "<the title you proposed>"`
@@ -125,7 +125,7 @@ MarketplaceDescription and notes lines ("Suggested tags · …", "Measurements �
 each site's version in that site's style (Poshmark detailed with up to 5 hashtags, Depop short with up
 to 5, sizes never in titles) from her facts only, and and saves the measurements and seller notes on the item. Shay may add lines
 such as `Listing price · $45`, `Lowest price · $35`, `Original price · $148` and `Condition · Like new`:
-`ingest` applies them (Lowest price turns on Poshmark Automate Offers at that floor). Never change
+`ingest` applies them. Lowest price is saved as her floor for offer advice only: Poshmark Smart Sell stays OFF (Shay's rule, Dec 2026: Smart Sell auto-countered offers she would have taken and sent offers to likers on its own). Never change
 a price she wrote; still show the sold comps in the summary, and flag a price far from them.
 Where the doc has NO price,
 original price, condition or department, so for every item:

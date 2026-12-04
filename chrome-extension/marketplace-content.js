@@ -192,7 +192,9 @@ async function fillPoshmarkPriceModal(draft, details, report) {
   const original = modal.querySelector("input[id^='listing-price-modal-original']");
   if (original && Number(details.originalPrice) > 0) { setNativeValue(original, Math.round(Number(details.originalPrice))); report.ok('original price'); }
 
-  const mode = details.poshSmartSellMode || 'off';
+  // Shay's rule (Dec 2026): Smart Sell stays off unless she turned it on for this item herself in the
+  // Studio (smartSellOptIn). It auto-countered offers she'd have taken and sent offers to likers on its own.
+  const mode = details.smartSellOptIn === true ? (details.poshSmartSellMode || 'off') : 'off';
   const toggle = modal.querySelector("input[data-test='toggle-input']");
   let lowest = null;
   if (mode === 'minimum_price' && Number(details.poshMinimumPrice) > 0) lowest = Math.round(Number(details.poshMinimumPrice));
@@ -204,7 +206,7 @@ async function fillPoshmarkPriceModal(draft, details, report) {
   } else if (mode === 'off' && toggle?.checked) {
     modal.querySelector("label[data-test='toggle-switch']")?.click();
     report.ok('automate offers off');
-  } else {
+  } else if (mode !== 'off') {
     report.skip('lowest offer price', 'type it in the price pop-up or switch off Automate Offers');
   }
   if (details.poshShippingDiscount) report.skip('shipping discount', `choose ${details.poshShippingDiscount} in the price pop-up`);

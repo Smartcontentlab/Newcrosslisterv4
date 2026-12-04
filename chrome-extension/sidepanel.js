@@ -226,3 +226,6 @@ document.querySelector('#delist-verify').addEventListener('click', async () => {
 document.querySelector('#delist-refresh').addEventListener('click', async () => { const r = await chrome.runtime.sendMessage({ type: 'DELIST_REFRESH' }); renderDelists(r?.delists); });
 chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes.delists) renderDelists(changes.delists.newValue); });
 void chrome.runtime.sendMessage({ type: 'DELIST_REFRESH' }).then((r) => renderDelists(r?.delists)).catch(() => undefined);
+
+// Shows which extension version is running, so it's easy to tell whether an update was loaded.
+document.querySelector('#ext-version').textContent = `CrossLinkOS extension v${chrome.runtime.getManifest().version}`;

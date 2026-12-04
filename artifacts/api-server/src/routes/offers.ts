@@ -219,7 +219,8 @@ router.get("/offers", async (_request, response): Promise<void> => {
     offers: rows,
     items: items.map((item) => {
       const details = item.marketplaceDetails as Record<string, unknown>;
-      const floor = details.poshSmartSellMode === "minimum_price" ? Number(details.poshMinimumPrice) || null : null;
+      // Her lowest price (MIN SMART SELL in her doc), used for advice even with Smart Sell off.
+      const floor = Number(details.poshMinimumPrice) || null;
       return {
         id: item.id, title: item.title, price: item.price, cost: item.cost, weight: item.weight, status: item.status, floor,
         listings: drafts.filter((d) => d.itemId === item.id && d.price > 0).map((d) => ({ marketplace: d.marketplace, price: d.price, url: d.externalUrl })),

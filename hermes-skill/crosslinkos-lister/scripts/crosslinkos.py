@@ -590,7 +590,7 @@ def cmd_ingest(args) -> None:
     lowest, list_price = number(info.get("lowest")), number(info.get("price"))
     if lowest is not None and (list_price is None or lowest < list_price):
         # Poshmark Automate Offers: accept offers down to this price. Mercari's smart pricing floor gets it too.
-        extra.update({"poshSmartSellMode": "minimum_price", "poshMinimumPrice": str(int(round(lowest))), "mercariSmartPriceFloor": str(int(round(lowest)))})
+        extra.update({"poshSmartSellMode": "off", "poshMinimumPrice": str(int(round(lowest))), "mercariSmartPriceFloor": str(int(round(lowest)))})
     if info.get("measurements"):
         patch_item(item_id, {"measurements": info["measurements"]}, extra)
     elif extra:
@@ -723,7 +723,7 @@ def cmd_update(args) -> None:
     if args.size:
         details["sizeCheck"] = {"written": args.size, "status": "confirmed by Shay"}
     if args.lowest is not None:
-        details.update({"poshSmartSellMode": "minimum_price", "poshMinimumPrice": str(int(round(args.lowest))), "mercariSmartPriceFloor": str(int(round(args.lowest)))})
+        details.update({"poshSmartSellMode": "off", "poshMinimumPrice": str(int(round(args.lowest))), "mercariSmartPriceFloor": str(int(round(args.lowest)))})
     for name in ("department", "subcategory", "material", "style"):
         value = getattr(args, name)
         if value:
@@ -897,7 +897,7 @@ def cmd_redoc(args) -> None:
             details["originalPriceSource"] = "your doc"
         lowest, price = number(info.get("lowest")), number(info.get("price"))
         if lowest is not None and (price is None or lowest < price):
-            details.update({"poshSmartSellMode": "minimum_price", "poshMinimumPrice": str(int(round(lowest))), "mercariSmartPriceFloor": str(int(round(lowest)))})
+            details.update({"poshSmartSellMode": "off", "poshMinimumPrice": str(int(round(lowest))), "mercariSmartPriceFloor": str(int(round(lowest)))})
         if os.environ.get("ORIGIN_ZIP"):
             details["mercariOriginPostal"] = os.environ["ORIGIN_ZIP"].strip()
         found = {"title": fields.get("title"), **{k: info[k] for k in ("price", "lowest", "originalprice", "condition") if k in info}}
