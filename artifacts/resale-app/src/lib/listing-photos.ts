@@ -141,24 +141,33 @@ function dataUrlToBlob(dataUrl: string): Blob {
   return new Blob([bytes], { type });
 }
 
+export type StoredPhoto = { url: string; stored: boolean; warning?: string };
+
 /**
  * Uploads a prepared photo to Supabase Storage under the seller's own folder and
- * returns its public URL. If storage is unavailable it returns the photo as-is,
- * so the item still saves the old way instead of losing the photo.
+ * returns its public URL. If storage is unavailable it returns the photo as-is
+ * and a warning, so the item can still save while the seller sees that Storage failed.
  */
-export async function storePhoto(dataUrl: string): Promise<string> {
+export async function storePhotoDetailed(dataUrl: string): Promise<StoredPhoto> {
   try {
     const { data: session } = await supabase.auth.getSession();
     const userId = session.session?.user.id;
-    if (!userId) return dataUrl;
+    if (!userId) return { url: dataUrl, stored: false, warning: 'Photo storage needs a signed-in session. The photo was kept inside the item, which can make saving fail if the photos are large.' };
     const path = `${userId}/${crypto.randomUUID()}.jpg`;
     const { error } = await supabase.storage.from(PHOTO_BUCKET).upload(path, dataUrlToBlob(dataUrl), { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false });
-    if (error) { console.warn('Photo storage upload failed; keeping the photo inline.', error.message); return dataUrl; }
-    return supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
+    if (error) {
+      console.warn('Photo storage upload failed; keeping the photo inline.', error.message);
+      return { url: dataUrl, stored: false, warning: `Photo storage failed (${error.message}). The photo was kept inside the item.` };
+    }
+    return { url: supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl, stored: true };
   } catch (error) {
     console.warn('Photo storage upload failed; keeping the photo inline.', error);
-    return dataUrl;
+    return { url: dataUrl, stored: false, warning: `Photo storage failed (${error instanceof Error ? error.message : 'unknown error'}). The photo was kept inside the item.` };
   }
+}
+
+export async function storePhoto(dataUrl: string): Promise<string> {
+  return (await storePhotoDetailed(dataUrl)).url;
 }
 
 /** Deletes stored photo files (best effort); inline photos are skipped. */

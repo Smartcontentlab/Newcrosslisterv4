@@ -105,6 +105,8 @@ test("item body: draft status, seller copy for each marketplace, checks in priva
   assert.equal(copy.poshmark.description, rows[0].description);
   assert.ok(copy.depop.description.startsWith(rows[0].title + "\n\n"));
   assert.equal(body.marketplaceDetails.department, "Men");
+  assert.equal(body.category, "Pants");
+  assert.equal(body.marketplaceDetails.subcategory, "Cargo");
   assert.equal(body.marketplaceDetails.quantity, "1");
 });
 test("batch label", () => {

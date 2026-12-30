@@ -23,7 +23,7 @@ The extension uses Chrome’s Manifest V3 Side Panel API, which requires Chrome 
 2. On **Listings**, select one or more items whose platform chip says **Needs posted**.
 3. Select **Prepare extension handoff**. This sends only the title, description, tags, price, and photo reminder to the extension’s temporary local queue.
 4. Open the marketplace yourself and sign in directly in the normal Chrome tab.
-5. Open that platform’s **new listing** form. Chrome’s CrossLinkOS side panel will show the appropriate queued draft.
+5. Open that platform’s **new listing** form. For Depop that is `https://www.depop.com/products/create/`. Chrome’s CrossLinkOS side panel will show the appropriate queued draft.
 6. Select **Fill draft in this form**. The extension fills visible title, description, price, and tag fields where the marketplace exposes compatible controls.
 7. Read the side panel's report: it lists anything it couldn't fill (for example a size the marketplace doesn't offer). Finish those by hand, review everything, then decide whether to **save the marketplace draft** or **publish**.
 8. Back in CrossLinkOS, use the platform chip to confirm **Draft saved** or **Live**. CrossLinkOS does not infer either state from the field-fill action.
@@ -33,11 +33,11 @@ The extension uses Chrome’s Manifest V3 Side Panel API, which requires Chrome 
 | Capability | Behavior |
 | --- | --- |
 | Marketplace sign-in | The seller signs in directly on each marketplace. The extension may inspect the visible local page to report a high-level signed-in, signed-out, or unknown status. |
-| Draft queue | The queue is held only in `chrome.storage.session`, not synced across Chrome profiles or stored by CrossLinkOS. Chrome documents that this storage is memory-backed and cleared when the extension reloads or Chrome restarts. [Chrome Storage API](https://developer.chrome.com/docs/extensions/reference/api/storage) |
+| Draft queue | The queue is kept in this Chrome profile so a restart does not wipe it. Photos that cannot fit the extension budget are reported in the side panel instead of being dropped quietly. Auto-post downloads stored `https://` photo URLs and attaches them as files. |
 | Poshmark | Fills title, description, department and category, subcategory, size, condition, brand (picked from Poshmark's list), up to 2 colors, up to 3 style tags, and price. It also fills the Listing Price pop-up: original price, and Automate Offers from your Smart Sell setting (off, minimum price, or floor %). Mapped against the live form in Nov 2026. |
-| Depop | Depop has no title field, so the title goes on the description's first line, followed by your tags as up to 5 hashtags. Also fills category (under the right department), brand, condition, up to 2 colors, size, material, source, age, style, quantity, SKU and price. Shipping stays on Depop's default; check the package size. Mapped against the live form in Nov 2026. |
+| Depop | Depop has no title field. The extension fills the description already approved in CrossLinkOS, plus category (under the right department), brand, condition, up to 2 colors, size, material, source, age, style, quantity, SKU, price and package size. Mapped against the live `/products/create/` form. |
 | Mercari | Title, description, price and tags only. Mercari blocks its sell form until the account finishes government-ID verification, so the full mapping is still to do. |
-| Photos | Attached to the form's photo picker when the handoff included them. Check them before posting. |
+| Photos | Attached to the form's photo picker when the handoff included them, including photos stored as Supabase `https://` links. Check them before posting. If a photo cannot be downloaded, auto-post stops and reports it. |
 | Marketplace drafts | A successful fill means **Prefilled — review** only. It does not mean a marketplace draft is saved. |
 | Publish / submit | Only in auto-post mode, only for drafts the seller approved, only on Poshmark and Depop. Otherwise the seller posts by hand after review. |
 | Cookies / credentials | Never requested, read, or stored. |

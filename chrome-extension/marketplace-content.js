@@ -354,6 +354,22 @@ async function depopSelect(key, wanted, headerFilter) {
 }
 
 /** Brand list is huge: type to filter, then take the exact (or closest) suggestion. */
+async function depopChooseByLabel(labelPattern, wanted) {
+  const labels = [...document.querySelectorAll('label, legend, p, span, h2, h3')].filter((node) => visible(node) && labelPattern.test(node.textContent ?? ''));
+  for (const label of labels) {
+    const root = label.closest('fieldset, section, div') ?? label.parentElement;
+    if (!root) continue;
+    const toggle = root.querySelector('[id$="-toggle-button"]');
+    if (toggle?.id) {
+      const key = toggle.id.replace(/-toggle-button$/, '');
+      if (await depopSelect(key, wanted)) return true;
+    }
+    const option = [...root.querySelectorAll('[role=option], button, [role=radio]')].find((node) => visible(node) && norm(node.textContent).includes(norm(wanted)));
+    if (option) { option.click(); await sleep(400); return true; }
+  }
+  return false;
+}
+
 async function depopBrand(brand) {
   const input = document.getElementById('brand-input');
   if (!input || !brand) return false;
@@ -379,14 +395,16 @@ async function fillDepop(draft) {
   const description = await waitFor(() => findElement(['textarea#description', "textarea[name='description']"]), 10000);
   if (description) { setNativeValue(description, depopDescription(draft)); report.ok('description'); report.ok('title'); } else report.skip('description', 'field not found');
 
-  const department = norm(details.department);
-  const category = details.category;
-  const leaf = details.subcategory || category;
+  const department = norm(details.depopDepartment || details.department);
+  const category = details.depopCategory || details.category;
+  const leaf = details.depopSubcategory || details.subcategory || category;
   if (leaf) {
     const inDepartment = department ? (header) => header.startsWith(department) : null;
     const inCategory = (header) => (!department || header.startsWith(department)) && (!category || header.includes(norm(category)));
-    const chosen = await depopSelect('group', leaf, details.subcategory && category ? inCategory : inDepartment);
-    if (chosen) report.ok('category'); else report.skip('category', `pick ${[details.department, category, details.subcategory].filter(Boolean).join(' › ')}`);
+    const chosen = await depopSelect('group', leaf, details.depopSubcategory || details.subcategory ? inCategory : inDepartment)
+      || await depopSelect('group', leaf, inDepartment)
+      || await depopSelect('group', category, inDepartment);
+    if (chosen) report.ok('category'); else report.skip('category', `pick ${[details.depopDepartment || details.department, category, leaf].filter(Boolean).join(' › ')}`);
   } else report.skip('category');
 
   if (details.brand) { if (await depopBrand(details.brand)) report.ok('brand'); else report.skip('brand', `"${details.brand}" not in Depop's list, so pick or leave blank`); }
@@ -421,7 +439,14 @@ async function fillDepop(draft) {
   const price = findElement(['#priceAmount__input', "input[data-testid='priceAmount__input']"]);
   if (price) { setNativeValue(price, Number(draft.price).toFixed(2)); report.ok('price'); } else report.skip('price', 'field not found');
 
-  report.skip('shipping', 'Depop Shipping is preselected, so check the package size');
+  const packageSize = details.depopPackageSize || details.packageSize;
+  if (packageSize) {
+    const filled = await depopSelect('parcelSize', packageSize)
+      || await depopSelect('packageSize', packageSize)
+      || await depopSelect('shipping', packageSize)
+      || await depopChooseByLabel(/package size|parcel size|shipping size/i, packageSize);
+    if (filled) report.ok('shipping'); else report.skip('shipping', `pick package size ${packageSize}`);
+  } else report.skip('shipping', 'pick a package size');
   const photos = attachPhotos((draft.photos ?? []).slice(0, 8), '#upload-input__input'); // Depop takes 8
   return finish(report, photos, ['description', 'price']);
 }

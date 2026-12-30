@@ -6,7 +6,7 @@ const clearButton = document.querySelector('#clear');
 
 const startUrls = {
   poshmark: 'https://poshmark.com/create-listing',
-  depop: 'https://www.depop.com/sell/',
+  depop: 'https://www.depop.com/products/create/',
   mercari: 'https://www.mercari.com/sell/',
 };
 
@@ -46,6 +46,8 @@ async function loadQueue() {
   const response = await chrome.runtime.sendMessage({ type: 'GET_QUEUE' });
   const queue = response?.queue ?? [];
   queueElement.innerHTML = '';
+  if (response?.queueNotice) setStatus(response.queueNotice, 'error');
+  else if (response?.restored) setStatus('Queue restored after Chrome restarted. Check that each draft still has its photos.', 'good');
   if (!queue.length) {
     queueElement.innerHTML = '<div class="empty">No local drafts are queued. Select “Needs posted” items in the CrossLinkOS Draft Board and choose Prepare extension handoff.</div>';
     return;

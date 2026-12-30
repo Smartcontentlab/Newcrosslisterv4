@@ -19,6 +19,7 @@ import { generateAllCopy, templateCopy, type CopyFacts, type PlatformCopy } from
 import { titleCase } from "../lib/title-case";
 import { PLAYBOOKS, PLATFORMS, TRENDS_AS_OF } from "../lib/platform-playbooks";
 import { IMAGE_DATA_URL, MAX_INLINE_IMAGE_CHARS, MAX_PHOTOS_READ, readPhotos } from "../lib/photo-read";
+import { lookupSpecs } from "../lib/spec-lookup";
 
 const router: IRouter = Router();
 const itemStatus = z.enum(["draft", "active", "sold", "archived"]);
@@ -53,7 +54,7 @@ const DEFAULT_SHIPPING_STEPS = [
 ];
 const draftRequirements: Record<string, Array<{ key: string; label: string; help?: string }>> = {
   poshmark: [{ key: "title", label: "Title" }, { key: "description", label: "Description" }, { key: "marketplaceDetails.department", label: "Department" }, { key: "category", label: "Category" }, { key: "marketplaceDetails.subcategory", label: "Subcategory" }, { key: "size", label: "Size" }, { key: "marketplaceDetails.originalPrice", label: "Original price" }, { key: "price", label: "List price" }, { key: "photos", label: "Cover photo" }],
-  depop: [{ key: "description", label: "Description" }, { key: "brand", label: "Brand" }, { key: "category", label: "Category" }, { key: "marketplaceDetails.subcategory", label: "Subcategory" }, { key: "size", label: "Size" }, { key: "color", label: "Color" }, { key: "marketplaceDetails.quantity", label: "Quantity" }, { key: "price", label: "List price" }, { key: "marketplaceDetails.depopShippingMethod", label: "Shipping method" }, { key: "photos", label: "At least one photo" }],
+  depop: [{ key: "description", label: "Description" }, { key: "brand", label: "Brand" }, { key: "category", label: "Category" }, { key: "marketplaceDetails.subcategory", label: "Subcategory" }, { key: "size", label: "Size" }, { key: "color", label: "Color" }, { key: "marketplaceDetails.quantity", label: "Quantity" }, { key: "price", label: "List price" }, { key: "marketplaceDetails.depopShippingMethod", label: "Shipping method" }, { key: "marketplaceDetails.depopPackageSize", label: "Depop package size" }, { key: "photos", label: "At least one photo" }],
   mercari: [{ key: "description", label: "Description" }, { key: "brand", label: "Brand" }, { key: "category", label: "Category" }, { key: "condition", label: "Condition" }, { key: "price", label: "List price" }, { key: "weight", label: "Item/package weight" }, { key: "marketplaceDetails.mercariShippingMethod", label: "Shipping method" }, { key: "marketplaceDetails.mercariPayer", label: "Shipping payer" }, { key: "photos", label: "At least one photo" }],
 };
 
@@ -263,6 +264,21 @@ router.post("/workflow/photo-read", async (request, response): Promise<void> => 
     // aiModel, not model: "model" is the item's model/style field and must not be overwritten.
     response.json({ ...facts, aiModel: model, photosRead });
   } catch (error) { failAi(response, error); }
+});
+const specBody = z.object({
+  brand: z.string().trim().max(80).optional(),
+  model: z.string().trim().max(80).optional(),
+  title: z.string().trim().max(120).optional(),
+  sourceUrl: z.string().trim().max(500).optional(),
+  category: z.string().trim().max(80).optional(),
+});
+// Optional web lookup after photo-read: Wikipedia and the seller's product link, no paid search API.
+router.post("/workflow/spec-lookup", async (request, response): Promise<void> => {
+  getAuthenticatedUser(response);
+  const parsed = specBody.safeParse(request.body ?? {});
+  if (!parsed.success) { response.status(400).json({ error: "Send a brand, model, title or product link to look up." }); return; }
+  try { response.json(await lookupSpecs(parsed.data)); }
+  catch (error) { response.status(502).json({ error: error instanceof Error ? error.message : "The detail lookup could not run." }); }
 });
 /**
  * After an item is saved, re-check what each of its existing drafts still needs, so a fix

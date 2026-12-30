@@ -13,6 +13,8 @@
  * item's unedited "Originals" photos replace the matching edited ones (see groupPhotos).
  */
 
+import { mapListingFields } from './marketplace-catalog';
+
 export type ImportCondition = 'new' | 'like_new' | 'good' | 'fair' | 'poor';
 
 export type ImportRow = {
@@ -221,12 +223,13 @@ export function itemBody(row: ImportRow, photos: ImportPhotoRecord[], batch: str
   const description = row.description;
   const copy = (title: string, body: string) => ({ title, description: body, hashtags: [] as string[] });
   const notes = [row.checks && `Check before posting: ${row.checks}`, row.priceBasis && `Price basis: ${row.priceBasis}`, `Imported from sheet, item ${row.number}.`].filter(Boolean).join('\n');
+  const mapped = mapListingFields({ department: row.department, category: row.category, subcategory: row.subcategory, size: row.size, title: row.title });
   return {
     title: row.title,
     description: description || undefined,
     brand: row.brand || undefined,
-    category: row.category || 'Clothing',
-    size: row.size || undefined,
+    category: mapped.category || row.category || 'Clothing',
+    size: mapped.size || row.size || undefined,
     color: row.color || undefined,
     sku: `${batch}-${row.number}`,
     notes,
@@ -238,8 +241,8 @@ export function itemBody(row: ImportRow, photos: ImportPhotoRecord[], batch: str
     photoRecords: photos,
     tags: [] as string[],
     marketplaceDetails: {
-      department: row.department,
-      subcategory: row.subcategory,
+      department: mapped.department || row.department,
+      subcategory: mapped.subcategory || row.subcategory,
       quantity: '1',
       originalPrice: row.originalPrice,
       importedFrom: { batch, number: row.number },

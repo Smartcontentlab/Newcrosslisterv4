@@ -40,7 +40,7 @@ const PLATFORMS: Platform[] = [
     label: 'Depop',
     color: 'text-destructive',
     glowColor: '248,113,113',
-    url: 'https://www.depop.com/sell/',
+    url: 'https://www.depop.com/products/create/',
     icon: '★',
     tips: ['Use all 5 photo slots', 'Hashtags in bio rank better'],
   },

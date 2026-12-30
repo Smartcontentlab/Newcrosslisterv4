@@ -24,6 +24,7 @@ import { estimateWeight } from "../lib/weight";
 import { estimateRetail } from "../lib/retail-estimate";
 import { refreshDraftRequirements } from "./workflow";
 import { nimProblem } from "../lib/nim";
+import { depopHandoffFields } from "../lib/marketplace-map";
 
 const router: IRouter = Router();
 
@@ -176,6 +177,7 @@ function handoffDetails(item: typeof itemsTable.$inferSelect, draft: typeof mark
   put("condition", item.condition); put("weight", item.weight); put("sku", item.sku);
   for (const [key, value] of Object.entries(item.marketplaceDetails ?? {})) if (typeof value !== "object") put(key, value);
   for (const field of draft.requiredFields ?? []) if (!["title", "description", "price", "photos"].includes(field.key)) put(field.key.replace(/^marketplaceDetails\./, ""), field.value);
+  if (draft.marketplace === "depop") Object.assign(details, depopHandoffFields(details));
   return details;
 }
 

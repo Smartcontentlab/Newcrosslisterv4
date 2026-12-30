@@ -14,10 +14,11 @@ let failed = false;
 
 // Library tests only touch src/lib, so third-party packages stay external and the output is ESM (top-level await).
 await build({ entryPoints: [path.join(here, "ai-libs.test.ts")], bundle: true, platform: "node", format: "esm", packages: "external", outfile: path.join(out, "ai-libs.test.mjs"), logLevel: "error" });
+await build({ entryPoints: [path.join(here, "marketplace-map.test.ts")], bundle: true, platform: "node", format: "esm", packages: "external", outfile: path.join(out, "marketplace-map.test.mjs"), logLevel: "error" });
 // Route tests mount the real routers, which pull in workspace packages, so those are bundled and the output is CJS.
 await build({ entryPoints: [path.join(here, "ai-routes.test.ts")], bundle: true, platform: "node", format: "cjs", outfile: path.join(out, "ai-routes.test.cjs"), logLevel: "error", external: ["pino", "pino-http", "pino-pretty", "express", "cookie-parser", "cors", "jose", "pg-native"] });
 
-for (const file of ["ai-libs.test.mjs", "ai-routes.test.cjs"]) {
+for (const file of ["ai-libs.test.mjs", "marketplace-map.test.mjs", "ai-routes.test.cjs"]) {
   const result = spawnSync("node", [path.join(out, file)], { env, stdio: "inherit" });
   if (result.status !== 0) failed = true;
 }

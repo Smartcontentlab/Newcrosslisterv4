@@ -5,7 +5,7 @@ function dispatch(name, detail) {
 window.addEventListener('crosslinkos:extension-handoff', async (event) => {
   try {
     const response = await chrome.runtime.sendMessage({ type: 'QUEUE_DRAFTS', payload: event.detail });
-    dispatch('crosslinkos:extension-handoff-status', response?.ok ? { ok: true } : { ok: false, error: response?.error || 'The extension could not accept this draft handoff.' });
+    dispatch('crosslinkos:extension-handoff-status', response?.ok ? { ok: true, droppedPhotos: response.droppedPhotos ?? 0, queueNotice: response.queueNotice ?? '' } : { ok: false, error: response?.error || 'The extension could not accept this draft handoff.' });
   } catch {
     dispatch('crosslinkos:extension-handoff-status', { ok: false, error: 'The CrossLinkOS extension is not available in this browser profile.' });
   }

@@ -11,6 +11,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { useToast } from '@/hooks/use-toast';
 import { apiFetch } from '@/lib/supabase';
 import { preparePhotosForHandoff } from '@/lib/photo-handoff';
+import { depopHandoffFields, mapListingFields } from '@/lib/marketplace-catalog';
 
 const MARKETPLACES = ['poshmark', 'depop', 'mercari'] as const;
 type Marketplace = (typeof MARKETPLACES)[number];
@@ -44,6 +45,12 @@ function handoffDetails(row: BoardItem, draft: Draft): Record<string, string> {
   put('condition', row.item.condition); put('weight', row.item.weight); put('sku', row.item.sku);
   for (const [key, value] of Object.entries(row.item.marketplaceDetails ?? {})) if (typeof value !== 'object') put(key, value);
   for (const field of draft.requiredFields ?? []) if (!['title', 'description', 'price', 'photos'].includes(field.key)) put(field.key.replace(/^marketplaceDetails\./, ''), field.value);
+  const mapped = mapListingFields({ department: details.department, category: details.category, subcategory: details.subcategory, size: details.size, title: row.item.title });
+  if (mapped.department) details.department = mapped.department;
+  if (mapped.category) details.category = mapped.category;
+  if (mapped.subcategory) details.subcategory = mapped.subcategory;
+  if (mapped.size) details.size = mapped.size;
+  if (draft.marketplace === 'depop') Object.assign(details, depopHandoffFields(details));
   return details;
 }
 
@@ -159,10 +166,10 @@ export default function Listings() {
     }
     let acknowledged = false;
     const receiveHandoff = (event: Event) => {
-      const detail = (event as CustomEvent<{ ok?: boolean; error?: string }>).detail;
+      const detail = (event as CustomEvent<{ ok?: boolean; error?: string; droppedPhotos?: number; queueNotice?: string }>).detail;
       acknowledged = true;
       window.removeEventListener('crosslinkos:extension-handoff-status', receiveHandoff as EventListener);
-      if (detail?.ok) toast({ title: 'Extension handoff prepared', description: `${drafts.length} ready marketplace form(s) are queued locally${skippedPhotos ? `, ${skippedPhotos} photo(s) left out to fit the extension's limit` : ''}. Open the matching marketplace listing form, choose Fill, confirm category and shipping, then manually save or publish.` });
+      if (detail?.ok) toast({ title: detail.droppedPhotos ? 'Extension handoff prepared with photo warnings' : 'Extension handoff prepared', description: `${drafts.length} ready marketplace form(s) are queued locally${skippedPhotos ? `, ${skippedPhotos} photo(s) left out to fit the extension's limit` : ''}${detail.queueNotice ? `. ${detail.queueNotice}` : ''}. Open the matching marketplace listing form, choose Fill, confirm category and shipping, then manually save or publish.`, variant: detail.droppedPhotos || skippedPhotos ? 'destructive' : undefined });
       else toast({ title: 'Extension handoff failed', description: detail?.error || 'Install or enable the CrossLinkOS Chrome extension, then try again.', variant: 'destructive' });
     };
     window.addEventListener('crosslinkos:extension-handoff-status', receiveHandoff as EventListener);

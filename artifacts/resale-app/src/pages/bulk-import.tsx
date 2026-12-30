@@ -6,7 +6,8 @@ import { AlertTriangle, CheckCircle2, FileSpreadsheet, FolderOpen, Loader2, Uplo
 import { PageHeader } from '@/components/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { apiFetch } from '@/lib/supabase';
-import { shrinkPhoto, storePhoto } from '@/lib/listing-photos';
+import { shrinkPhoto, squareListingPhoto, storePhotoDetailed } from '@/lib/listing-photos';
+import { cutOutWholeItem } from '@/lib/cutout';
 import { batchLabel, groupPhotos, itemBody, rowsFromCsv, type ImportPhotoRecord, type ImportRow } from '@/lib/bulk-import';
 
 /** A photo picked from a folder, from loose files, or read out of a ZIP. */
@@ -37,6 +38,8 @@ export default function BulkImportPage() {
   const [useOriginals, setUseOriginals] = useState(true);
   const [state, setState] = useState<Record<string, RowState>>({});
   const [running, setRunning] = useState(false);
+  const [removingBackgrounds, setRemovingBackgrounds] = useState(false);
+  const [storageWarnings, setStorageWarnings] = useState(0);
 
   const groups = useMemo(() => groupPhotos(photos, useOriginals), [photos, useOriginals]);
   const done = rows.filter((row) => state[row.number]?.status === 'done').length;
@@ -78,19 +81,21 @@ export default function BulkImportPage() {
   const importAll = async () => {
     setRunning(true);
     const batch = batchLabel();
+    let inlinePhotos = 0;
     for (const row of toCreate) {
       setState((current) => ({ ...current, [row.number]: { status: 'working', message: 'Preparing photos' } }));
       try {
         const records: ImportPhotoRecord[] = [];
         for (const photo of groups.get(row.number) ?? []) {
           // Same size and quality the Listing studio uses, then saved to photo storage.
-          const original = await storePhoto(await shrinkPhoto(photo.blob, 1080, 0.78));
-          records.push({ id: crypto.randomUUID(), original, active: 'original', processingStatus: 'original', name: photo.path.split('/').pop() ?? photo.path, createdAt: new Date().toISOString() });
+          const stored = await storePhotoDetailed(await shrinkPhoto(photo.blob, 1080, 0.78));
+          if (stored.warning) { inlinePhotos += 1; setStorageWarnings(inlinePhotos); }
+          records.push({ id: crypto.randomUUID(), original: stored.url, active: 'original', processingStatus: 'original', name: photo.path.split('/').pop() ?? photo.path, createdAt: new Date().toISOString() });
         }
         setState((current) => ({ ...current, [row.number]: { status: 'working', message: 'Saving draft' } }));
         const response = await apiFetch('/api/workflow/items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(itemBody(row, records, batch)) });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(response.status === 413 ? 'The photos were too large to save together.' : typeof data.error === 'string' ? data.error : 'The item could not be saved.');
+        if (!response.ok) throw new Error(response.status === 413 ? 'The photos were too large to save together. Photo storage may have failed, so the photos stayed inside the item.' : typeof data.error === 'string' ? data.error : 'The item could not be saved.');
         if (makeDrafts) {
           setState((current) => ({ ...current, [row.number]: { status: 'working', itemId: data.id, message: 'Preparing marketplace drafts' } }));
           const drafts = await apiFetch(`/api/workflow/items/${data.id}/marketplace-drafts`, { method: 'POST' });
@@ -103,7 +108,34 @@ export default function BulkImportPage() {
     }
     setRunning(false);
     await queryClient.invalidateQueries({ queryKey: getListItemsQueryKey() });
-    toast({ title: 'Import finished', description: 'Every item is saved as a draft. Nothing was posted to any marketplace.' });
+    toast({ title: 'Import finished', description: inlinePhotos ? `${inlinePhotos} photo(s) could not be saved to photo storage and were kept inside the item. Large saves can fail until storage is restored.` : 'Every item is saved as a draft. Nothing was posted to any marketplace.', variant: inlinePhotos ? 'destructive' : undefined });
+  };
+
+  const removeImportedBackgrounds = async () => {
+    const ids = Object.values(state).map((row) => row.itemId).filter((id): id is number => Boolean(id));
+    if (!ids.length) { toast({ title: 'Import items first', description: 'Background removal runs on the saved drafts.' }); return; }
+    setRemovingBackgrounds(true);
+    for (const id of ids) {
+      try {
+        const response = await apiFetch(`/api/workflow/items/${id}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not open an imported item.');
+        const records = Array.isArray(data.item?.photoRecords) ? data.item.photoRecords as Array<{ id: string; original: string; processed?: string | null; active: 'original' | 'processed'; processingStatus: string; name?: string; createdAt: string }> : [];
+        const next = [];
+        for (const photo of records) {
+          const source = await (await fetch(photo.original)).blob();
+          const { blob } = await cutOutWholeItem(source);
+          const stored = await storePhotoDetailed(await squareListingPhoto(blob, 'white'));
+          next.push({ ...photo, processed: stored.url, active: 'processed' as const, processingStatus: 'processed' });
+        }
+        const save = await apiFetch(`/api/workflow/items/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ photoRecords: next, photos: [] }) });
+        if (!save.ok) throw new Error('Could not save processed photos.');
+      } catch (error) {
+        toast({ title: `Item ${id}: background removal stopped`, description: error instanceof Error ? error.message : 'Try that item in Listing studio.', variant: 'destructive' });
+      }
+    }
+    setRemovingBackgrounds(false);
+    toast({ title: 'Background removal finished', description: 'Open each item in Listing studio to check the edges before posting.' });
   };
 
   const panel = 'border-2 border-border bg-muted p-5 sm:p-6';
@@ -190,6 +222,8 @@ export default function BulkImportPage() {
             </table>
           </div>
           {done > 0 && !running && <p className="mt-4 text-sm">{done} of {rows.length} saved as drafts. Review them on <Link href="/listings" className="cx-link">Listings</Link>, then use the extension to fill each marketplace form.</p>}
+          {done > 0 && !running && <button type="button" onClick={() => void removeImportedBackgrounds()} disabled={removingBackgrounds} className={`${button} mt-4`}>{removingBackgrounds ? <Loader2 size={15} className="animate-spin" /> : null} Remove backgrounds on imported photos</button>}
+          {storageWarnings > 0 && <p className="mt-3 text-sm font-semibold text-destructive">{storageWarnings} photo(s) could not be uploaded to photo storage. They were kept inside the item, and a large save can fail with a 413 error until storage is working.</p>}
         </section>
       )}
     </div>
