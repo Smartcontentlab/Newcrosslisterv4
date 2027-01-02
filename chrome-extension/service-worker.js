@@ -53,7 +53,7 @@ async function saveQueueState(patch) {
 }
 
 const PHOTO_BUDGET_BYTES = 7_000_000;
-const MAX_PHOTOS_PER_ITEM = 8;
+const MAX_PHOTOS_PER_ITEM = 16;
 
 /**
  * Photos arrive once per item. They are kept out of the per-draft records so an

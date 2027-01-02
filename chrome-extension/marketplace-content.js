@@ -107,7 +107,7 @@ const POSHMARK_CONDITION = {
   good: 'Good', fair: 'Fair', poor: 'Fair',
 };
 const POSHMARK_COLORS = ['Red', 'Pink', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'Gold', 'Silver', 'Black', 'Gray', 'White', 'Cream', 'Brown', 'Tan'];
-const COLOR_ALIASES = { grey: 'Gray', navy: 'Blue', denim: 'Blue', beige: 'Tan', khaki: 'Tan', ivory: 'Cream', burgundy: 'Red', maroon: 'Red', olive: 'Green', lavender: 'Purple', magenta: 'Pink', multi: null, multicolor: null };
+const COLOR_ALIASES = { grey: 'Gray', navy: 'Blue', denim: 'Blue', beige: 'Tan', khaki: 'Tan', ivory: 'Cream', burgundy: 'Red', maroon: 'Red', olive: 'Green', lavender: 'Purple', magenta: 'Pink', multi: null, multicolor: null, camel: 'Tan', charcoal: 'Gray' };
 
 function poshmarkDropdown(placeholder) {
   return [...document.querySelectorAll('[data-test=dropdown]')]
@@ -233,7 +233,7 @@ async function fillPoshmark(draft) {
   if (title) { setNativeValue(title, draft.title.slice(0, 80)); report.ok('title'); } else report.skip('title', 'field not found');
 
   const description = findElement(["textarea[data-vv-name='description']"]);
-  if (description) { setNativeValue(description, String(draft.description ?? '').trim().slice(0, 1500)); report.ok('description'); } else report.skip('description', 'field not found');
+  if (description) { setNativeValue(description, withMeasurements(draft.description, details, 1500)); report.ok('description'); } else report.skip('description', 'field not found');
 
   // Category: department first (Women/Men/Kids/Home/Pets/Electronics), then the category inside it.
   const department = details.department;
@@ -305,7 +305,7 @@ async function fillPoshmark(draft) {
     await fillPoshmarkPriceModal(draft, details, report);
   } else report.skip('price', 'field not found');
 
-  const photos = attachPhotos(draft.photos, '#img-file-input');
+  const photos = attachPhotos((draft.photos ?? []).slice(0, 16), '#img-file-input'); // Poshmark takes 16
   return finish(report, photos, ['title', 'description', 'price']);
 }
 
@@ -316,7 +316,7 @@ async function fillPoshmark(draft) {
 // options are grouped under headers such as "Women > Tops".
 
 const DEPOP_CONDITION = { new: 'Brand new', new_with_tags: 'Brand new', like_new: 'Like new', new_without_tags: 'Like new', excellent: 'Used - Excellent', good: 'Used - Good', fair: 'Used - Fair', poor: 'Used - Fair' };
-const DEPOP_COLOR_ALIASES = { gray: 'Grey', navy: 'Navy', beige: 'Tan', ivory: 'Cream', maroon: 'Burgundy', olive: 'Khaki', multicolor: 'Multi', 'multi color': 'Multi' };
+const DEPOP_COLOR_ALIASES = { gray: 'Grey', navy: 'Navy', beige: 'Tan', ivory: 'Cream', maroon: 'Burgundy', olive: 'Khaki', khaki: 'Khaki', burgundy: 'Burgundy', multicolor: 'Multi', 'multi color': 'Multi', multi: 'Multi' };
 
 /** Opens a Depop combobox and returns its options, each with the group header it sits under. */
 async function depopOptions(key) {
@@ -383,8 +383,15 @@ async function depopBrand(brand) {
 }
 
 /** Exactly the description approved in CrossLinkOS: nothing added (no title line, no extra hashtags). */
+function withMeasurements(text, details, limit) {
+  const body = String(text ?? '').trim();
+  const measurements = String(details?.measurements ?? '').trim();
+  if (!measurements || body.toLowerCase().includes(measurements.toLowerCase())) return body.slice(0, limit);
+  return `${body}\n\nMeasurements: ${measurements}`.trim().slice(0, limit);
+}
+
 function depopDescription(draft) {
-  return String(draft.description ?? '').trim().slice(0, 1000);
+  return withMeasurements(draft.description, draft.details, 1000);
 }
 
 async function fillDepop(draft) {
@@ -422,7 +429,13 @@ async function fillDepop(draft) {
   // Size and the attribute boxes only appear once a category is chosen.
   if (details.size) {
     await waitFor(() => document.getElementById('variants-toggle-button'), 2000);
-    if (await depopSelect('variants', details.size)) report.ok('size'); else report.skip('size', `pick ${details.size}`);
+    let sized = await depopSelect('variants', details.size);
+    if (!sized) {
+      for (const word of sizeWords(details.size)) {
+        if (await depopSelect('variants', word)) { sized = true; break; }
+      }
+    }
+    if (sized) report.ok('size'); else report.skip('size', `pick ${details.size}`);
   }
   if (details.material && document.getElementById('attributes.material-toggle-button')) {
     if (await depopSelect('attributes.material', details.material)) report.ok('material');

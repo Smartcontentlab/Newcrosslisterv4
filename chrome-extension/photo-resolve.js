@@ -1,6 +1,6 @@
 /** Turns stored https photo URLs (and leftover data URLs) into JPEG/PNG data URLs the form filler can attach. */
 
-const MAX_PHOTOS = 8;
+const MAX_PHOTOS = 16;
 const MAX_EDGE = 1600;
 
 function blobToDataUrl(blob) {

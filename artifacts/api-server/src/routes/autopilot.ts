@@ -174,7 +174,7 @@ function handoffDetails(item: typeof itemsTable.$inferSelect, draft: typeof mark
   const details: Record<string, string> = {};
   const put = (key: string, value: unknown) => { if (value !== null && value !== undefined && String(value).trim() !== "") details[key] = String(value).trim(); };
   put("brand", item.brand); put("category", item.category); put("size", item.size); put("color", item.color);
-  put("condition", item.condition); put("weight", item.weight); put("sku", item.sku);
+  put("condition", item.condition); put("weight", item.weight); put("sku", item.sku); put("measurements", item.measurements);
   for (const [key, value] of Object.entries(item.marketplaceDetails ?? {})) if (typeof value !== "object") put(key, value);
   for (const field of draft.requiredFields ?? []) if (!["title", "description", "price", "photos"].includes(field.key)) put(field.key.replace(/^marketplaceDetails\./, ""), field.value);
   if (draft.marketplace === "depop") Object.assign(details, depopHandoffFields(details));

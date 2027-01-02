@@ -22,7 +22,7 @@ const missingLabels = (draft: { missingFields: string[]; requiredFields?: Array<
 // Which Listing studio section holds the missing fields, so "Fix it" lands on it.
 const fixSection = (missing: string[]) => (missing.length > 0 && missing.every((key) => key.startsWith('marketplaceDetails.') || key === 'photos') && missing.some((key) => key.startsWith('marketplaceDetails.')) ? 'marketplace-details' : 'listing-details');
 type Draft = { id: number; marketplace: Marketplace; status: DraftStatus; title: string | null; description: string | null; tags: string[]; price: number; missingFields: string[]; requiredFields?: Array<{ key: string; label?: string; value?: string | number | boolean | null }>; externalUrl?: string | null; externalListingId?: string | null; updatedAt: string; };
-type BoardItem = { item: { id: number; title: string; brand?: string | null; category?: string | null; size?: string | null; color?: string | null; weight?: number | null; sku?: string | null; condition: string; price: number; marketplaceDetails?: Record<string, unknown> | null; photos: string[]; photoRecords?: Array<{ original: string; processed?: string | null; active: 'original' | 'processed' }>; updatedAt: string; }; drafts: Draft[]; };
+type BoardItem = { item: { id: number; title: string; brand?: string | null; category?: string | null; size?: string | null; color?: string | null; weight?: number | null; sku?: string | null; measurements?: string | null; condition: string; price: number; marketplaceDetails?: Record<string, unknown> | null; photos: string[]; photoRecords?: Array<{ original: string; processed?: string | null; active: 'original' | 'processed' }>; updatedAt: string; }; drafts: Draft[]; };
 type SelectedDraft = { row: BoardItem; draft: Draft | null; marketplace: Marketplace } | null;
 
 const statusMeta: Record<DraftStatus, { label: string; className: string; summary: string }> = {
@@ -42,7 +42,7 @@ function handoffDetails(row: BoardItem, draft: Draft): Record<string, string> {
   const details: Record<string, string> = {};
   const put = (key: string, value: unknown) => { if (value !== null && value !== undefined && String(value).trim() !== '') details[key] = String(value).trim(); };
   put('brand', row.item.brand); put('category', row.item.category); put('size', row.item.size); put('color', row.item.color);
-  put('condition', row.item.condition); put('weight', row.item.weight); put('sku', row.item.sku);
+  put('condition', row.item.condition); put('weight', row.item.weight); put('sku', row.item.sku); put('measurements', row.item.measurements);
   for (const [key, value] of Object.entries(row.item.marketplaceDetails ?? {})) if (typeof value !== 'object') put(key, value);
   for (const field of draft.requiredFields ?? []) if (!['title', 'description', 'price', 'photos'].includes(field.key)) put(field.key.replace(/^marketplaceDetails\./, ''), field.value);
   const mapped = mapListingFields({ department: details.department, category: details.category, subcategory: details.subcategory, size: details.size, title: row.item.title });

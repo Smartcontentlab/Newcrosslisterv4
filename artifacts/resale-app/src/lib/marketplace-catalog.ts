@@ -110,6 +110,26 @@ export const POSHMARK_TREE: Record<Department, CategoryNode[]> = {
   Women: women, Men: men, Kids: kids, Home: home, Pets: pets, Electronics: electronics,
 };
 
+export const MARKETPLACE_COLORS = ['Black', 'Gray', 'White', 'Cream', 'Tan', 'Brown', 'Red', 'Pink', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'Gold', 'Silver', 'Navy', 'Burgundy', 'Khaki', 'Multi'] as const;
+export const MARKETPLACE_MATERIALS = ['Cotton', 'Denim', 'Polyester', 'Nylon', 'Wool', 'Cashmere', 'Silk', 'Linen', 'Leather', 'Suede', 'Rayon', 'Spandex', 'Fleece', 'Canvas', 'Velvet', 'Satin'] as const;
+export const DEPOP_SOURCES = ['Vintage', 'Preloved', 'Reworked', 'Handmade', 'Deadstock', 'Designer'] as const;
+export const DEPOP_AGES = ['Modern', '2010s', '2000s', '90s', '80s', '70s', '60s', '50s'] as const;
+export const DEPOP_STYLES = ['Casual', 'Streetwear', 'Vintage', 'Y2K', 'Minimalist', 'Boho', 'Grunge', 'Preppy', 'Workwear', 'Sportswear'] as const;
+
+const COLOR_ALIASES: Record<string, string> = {
+  grey: 'Gray', navy: 'Navy', denim: 'Blue', beige: 'Tan', khaki: 'Khaki', ivory: 'Cream', burgundy: 'Burgundy', maroon: 'Burgundy', olive: 'Green', lavender: 'Purple', magenta: 'Pink', multicolor: 'Multi', multi: 'Multi',
+};
+
+export function mapColor(value: string): string {
+  const raw = value.trim();
+  if (!raw) return '';
+  const alias = COLOR_ALIASES[raw.toLowerCase()];
+  if (alias) return alias;
+  return MARKETPLACE_COLORS.find((color) => color.toLowerCase() === raw.toLowerCase())
+    ?? MARKETPLACE_COLORS.find((color) => raw.toLowerCase().includes(color.toLowerCase()))
+    ?? raw;
+}
+
 export const DEPOP_PACKAGE_SIZES = [
   { value: 'Extra extra small', hint: 'Under 4 oz' },
   { value: 'Extra small', hint: 'Under 8 oz' },
@@ -332,6 +352,32 @@ export function mapListingFields(input: { department?: string; category?: string
   const subcategory = mapSubcategory(department, category, input.subcategory ?? '', input.title ?? '');
   const size = mapSize(department, category, input.size ?? '');
   return { department, category, subcategory, size, ...mapToDepop(department, category, subcategory) };
+}
+
+export type ListingReadiness = { site: 'Poshmark' | 'Depop'; missing: string[] };
+
+/** What still blocks a ready Poshmark or Depop draft, in the same words the studio shows. */
+export function listingReadiness(input: {
+  title?: string; description?: string; brand?: string; department?: string; category?: string; subcategory?: string;
+  size?: string; color?: string; price?: string | number; originalPrice?: string; photos?: number; depopPackageSize?: string; weight?: string | number;
+}): ListingReadiness[] {
+  const price = Number(input.price);
+  const photos = Number(input.photos) || 0;
+  const posh: string[] = [];
+  const depop: string[] = [];
+  if (!input.title?.trim()) { posh.push('Title'); }
+  if (!input.description?.trim()) { posh.push('Description'); depop.push('Description'); }
+  if (!input.department?.trim()) posh.push('Department');
+  if (!input.category?.trim()) { posh.push('Category'); depop.push('Category'); }
+  if (!input.subcategory?.trim()) { posh.push('Subcategory'); depop.push('Subcategory'); }
+  if (!input.size?.trim()) { posh.push('Size'); depop.push('Size'); }
+  if (!(Number(input.originalPrice) > 0)) posh.push('Original price');
+  if (!(price > 0)) { posh.push('List price'); depop.push('List price'); }
+  if (photos < 1) { posh.push('Cover photo'); depop.push('At least one photo'); }
+  if (!input.brand?.trim()) depop.push('Brand');
+  if (!input.color?.trim()) depop.push('Color');
+  if (!input.depopPackageSize?.trim() && !(Number(input.weight) > 0)) depop.push('Depop package size');
+  return [{ site: 'Poshmark', missing: posh }, { site: 'Depop', missing: depop }];
 }
 
 /** Extra fields the extension uses when filling Depop, without overwriting Poshmark values. */
