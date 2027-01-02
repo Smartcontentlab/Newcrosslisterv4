@@ -66,7 +66,7 @@ const MARKETPLACE_META: Record<Marketplace, MarketplaceMeta> = {
     ],
   },
   depop: {
-    startUrl: "https://www.depop.com/sell/",
+    startUrl: "https://www.depop.com/products/create/",
     reactApp: true,
     notes:
       "Depop is a React SPA. Use the same React native-setter trick as Poshmark. " +

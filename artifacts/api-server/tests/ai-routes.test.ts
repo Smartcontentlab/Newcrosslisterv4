@@ -71,6 +71,14 @@ await t("autopilot approve: Mercari is refused (auto-post covers Poshmark and De
   const r = await post("/api/autopilot/items/1/approve", { marketplaces: ["mercari"] }); assert.equal(r.status, 400); assert.match(r.json.error, /poshmark and depop/);
 });
 await t("autopilot result: 400 without ok", async () => { assert.equal((await post("/api/autopilot/drafts/1/result", { url: "https://poshmark.com/listing/x" })).status, 400); });
+await t("spec-lookup: rejects a private link and can run with an empty query", async () => {
+  const bad = await post("/api/workflow/spec-lookup", { sourceUrl: "http://127.0.0.1/secret" });
+  assert.equal(bad.status, 200);
+  assert.ok(Array.isArray(bad.json.notes));
+  const empty = await post("/api/workflow/spec-lookup", {});
+  assert.equal(empty.status, 200);
+  assert.match(String(empty.json.notes?.join(" ") ?? ""), /brand and model|product link/i);
+});
 await t("access keys: malformed keys rejected before any lookup; hashes never sent to the browser", async () => {
   assert.equal(isAgentKey("clos_abc"), true); assert.equal(isAgentKey("eyJhbGciOi"), false);
   assert.equal(await verifyAgentKey("clos_short"), null);

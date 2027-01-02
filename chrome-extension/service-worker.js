@@ -1,4 +1,5 @@
 import { getAuto, registerAutopost, runOnce, scheduleNext, setEnabled } from './autopost.js';
+import { resolvePhotos } from './photo-resolve.js';
 import { delistNow, getDelists, getWatch, markDelisted, refreshDelists, registerDelistAlerts, registerOffersWatch, runWatch, setWatchOn, verifyDelists } from './offers-watch.js';
 import { getPosh, registerPoshbot, resumePosh, setPoshSettings, startPosh, stopPosh, tick as poshTick } from './poshbot.js';
 
@@ -8,7 +9,7 @@ const MARKETPLACES = ['poshmark', 'depop', 'mercari'];
 
 const startUrls = {
   poshmark: 'https://poshmark.com/create-listing',
-  depop: 'https://www.depop.com/sell/',
+  depop: 'https://www.depop.com/products/create/',
   mercari: 'https://www.mercari.com/sell/',
 };
 
@@ -26,41 +27,64 @@ function platformFromUrl(value) {
   return null;
 }
 
+const QUEUE_KEYS = ['queue', 'connections', 'lastHandoffAt', 'photosByItem', 'queueNotice'];
+
 async function getState() {
-  const result = await chrome.storage.session.get(['queue', 'connections', 'lastHandoffAt', 'photosByItem']);
+  const session = await chrome.storage.session.get(QUEUE_KEYS);
+  const local = await chrome.storage.local.get(QUEUE_KEYS);
+  const source = Array.isArray(session.queue) && session.queue.length ? session : local;
   return {
-    queue: Array.isArray(result.queue) ? result.queue : [],
-    connections: result.connections && typeof result.connections === 'object' ? result.connections : {},
-    lastHandoffAt: result.lastHandoffAt,
-    photosByItem: result.photosByItem && typeof result.photosByItem === 'object' ? result.photosByItem : {},
+    queue: Array.isArray(source.queue) ? source.queue : [],
+    connections: source.connections && typeof source.connections === 'object' ? source.connections : {},
+    lastHandoffAt: source.lastHandoffAt,
+    photosByItem: source.photosByItem && typeof source.photosByItem === 'object' ? source.photosByItem : {},
+    queueNotice: typeof source.queueNotice === 'string' ? source.queueNotice : '',
+    restored: !(Array.isArray(session.queue) && session.queue.length) && Array.isArray(local.queue) && local.queue.length > 0,
   };
 }
 
+async function saveQueueState(patch) {
+  await chrome.storage.session.set(patch);
+  try { await chrome.storage.local.set(patch); }
+  catch (error) {
+    const notice = `The local queue could not be kept after a Chrome restart: ${error instanceof Error ? error.message : 'storage is full'}. Prepare the handoff again if Chrome closes.`;
+    await chrome.storage.session.set({ queueNotice: notice });
+  }
+}
+
 const PHOTO_BUDGET_BYTES = 7_000_000;
-const MAX_PHOTOS_PER_ITEM = 8;
+const MAX_PHOTOS_PER_ITEM = 16;
 
 /**
  * Photos arrive once per item. They are kept out of the per-draft records so an
- * item queued for all three marketplaces is not stored three times, and the set
- * is trimmed to stay inside the session-storage quota.
+ * item queued for all three marketplaces is not stored three times. Overflow is
+ * reported instead of being dropped quietly.
  */
 function sanitizePhotos(photosByItem) {
   const result = {};
-  if (!photosByItem || typeof photosByItem !== 'object') return result;
+  const dropped = [];
+  if (!photosByItem || typeof photosByItem !== 'object') return { photosByItem: result, dropped };
   let budget = PHOTO_BUDGET_BYTES;
   for (const [itemId, photos] of Object.entries(photosByItem)) {
     if (!Array.isArray(photos)) continue;
     const kept = [];
     for (const photo of photos.slice(0, MAX_PHOTOS_PER_ITEM)) {
-      if (typeof photo !== 'string' || !photo.startsWith('data:image/')) continue;
+      if (typeof photo !== 'string' || !photo.startsWith('data:image/')) {
+        dropped.push(`item ${itemId}: a photo was not a prepared image`);
+        continue;
+      }
       const size = Math.ceil(((photo.length - photo.indexOf(',') - 1) * 3) / 4);
-      if (size > budget) break;
+      if (size > budget) {
+        dropped.push(`item ${itemId}: photo left out to stay inside the extension's photo budget`);
+        continue;
+      }
       budget -= size;
       kept.push(photo);
     }
+    if (photos.length > MAX_PHOTOS_PER_ITEM) dropped.push(`item ${itemId}: only the first ${MAX_PHOTOS_PER_ITEM} photos were kept`);
     if (kept.length) result[itemId] = kept;
   }
-  return result;
+  return { photosByItem: result, dropped };
 }
 
 /** Brand, size, condition, category and the like: short strings only. */
@@ -99,15 +123,17 @@ async function queueDrafts(payload) {
     receivedAt: new Date().toISOString(),
   }));
   if (!drafts.length) throw new Error('No valid ready P/D/M drafts were selected.');
-  const photosByItem = sanitizePhotos(payload.photosByItem);
-  await chrome.storage.session.set({ queue: drafts, photosByItem, lastHandoffAt: new Date().toISOString() });
-  return { count: drafts.length, photoItems: Object.keys(photosByItem).length };
+  const sanitized = sanitizePhotos(payload.photosByItem);
+  const photosByItem = sanitized.photosByItem;
+  const queueNotice = sanitized.dropped.length ? `${sanitized.dropped.length} photo issue(s): ${sanitized.dropped.slice(0, 4).join('; ')}` : '';
+  await saveQueueState({ queue: drafts, photosByItem, lastHandoffAt: new Date().toISOString(), queueNotice });
+  return { count: drafts.length, photoItems: Object.keys(photosByItem).length, droppedPhotos: sanitized.dropped.length, queueNotice };
 }
 
 async function updateQueueEntry(draftId, patch) {
   const state = await getState();
   const queue = state.queue.map((draft) => draft.draftId === draftId ? { ...draft, ...patch } : draft);
-  await chrome.storage.session.set({ queue });
+  await saveQueueState({ queue });
   return queue.find((draft) => draft.draftId === draftId) ?? null;
 }
 
@@ -165,7 +191,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return;
     }
     if (message?.type === 'CLEAR_QUEUE') {
-      await chrome.storage.session.set({ queue: [] });
+      await saveQueueState({ queue: [], photosByItem: {}, queueNotice: '' });
       sendResponse({ ok: true });
       return;
     }
@@ -199,8 +225,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const platform = platformFromUrl(tab.url ?? '');
       if (platform !== draft.marketplace) throw new Error(`Open the ${draft.marketplace} listing form first, then choose Fill draft.`);
       const { photosByItem } = await getState();
-      const photos = Array.isArray(photosByItem[String(draft.itemId)]) ? photosByItem[String(draft.itemId)] : [];
-      const result = await chrome.tabs.sendMessage(tab.id, { type: 'FILL_DRAFT', draft: { ...draft, photos } });
+      const stored = Array.isArray(photosByItem[String(draft.itemId)]) ? photosByItem[String(draft.itemId)] : [];
+      const resolved = await resolvePhotos(stored);
+      if (stored.length && !resolved.photos.length) throw new Error(`Photos could not be attached (${resolved.failed.join(', ') || 'none prepared'}). Prepare the handoff again.`);
+      const result = await chrome.tabs.sendMessage(tab.id, { type: 'FILL_DRAFT', draft: { ...draft, photos: resolved.photos } });
       const status = result?.ok ? 'prefilled' : 'needs_attention';
       await updateQueueEntry(draft.draftId, { state: status, lastAttemptAt: new Date().toISOString(), result: result?.message ?? '' });
       await publishToCrossLinkOS({ type: 'FILL_STATUS', update: { draftId: draft.draftId, status } });

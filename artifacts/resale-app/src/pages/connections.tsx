@@ -12,7 +12,7 @@ const EXTENSION_ZIP = '/crosslinkos-extension.zip';
 
 const PLATFORMS: Array<{ id: Marketplace; name: string; code: string; url: string; description: string }> = [
   { id: 'poshmark', name: 'Poshmark', code: 'PM', url: 'https://poshmark.com/create-listing', description: 'Open a new listing in your own Poshmark session, then let the extension fill the reviewable draft.' },
-  { id: 'depop', name: 'Depop', code: 'DP', url: 'https://www.depop.com/sell/', description: 'Open the Sell flow in your own Depop session. The extension fills fields only; you keep the final save or publish.' },
+  { id: 'depop', name: 'Depop', code: 'DP', url: 'https://www.depop.com/products/create/', description: 'Open Depop’s create-listing form in your own session. The extension fills fields only; you keep the final save or publish.' },
   { id: 'mercari', name: 'Mercari', code: 'ME', url: 'https://www.mercari.com/sell/', description: 'Open the Mercari listing flow in your own signed-in browser session and review every prefilled value.' },
 ];
 

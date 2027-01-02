@@ -6,7 +6,7 @@
  * before it leaves the app.
  */
 
-const MAX_PHOTOS = 8;
+const MAX_PHOTOS = 16; // Poshmark allows 16; Depop uses the first 8.
 const PASSES: Array<{ maxEdge: number; quality: number }> = [
   { maxEdge: 1600, quality: 0.82 },
   { maxEdge: 1280, quality: 0.72 },

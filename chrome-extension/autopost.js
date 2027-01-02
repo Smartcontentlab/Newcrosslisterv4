@@ -8,13 +8,15 @@
 // - CAPTCHA or security check: auto-post pauses and tells the seller. It never tries to solve it.
 // - Spaced 2 to 5 minutes apart, at most DAILY_LIMIT posts a day, pauses after 2 failures in a row.
 
+import { resolvePhotos } from './photo-resolve.js';
+
 const API = 'https://crosslinkos.vercel.app/api';
 const ALARM = 'crosslinkos-autopost';
 const DAILY_LIMIT = 25;
 const START_URLS = { poshmark: 'https://poshmark.com/create-listing', depop: 'https://www.depop.com/products/create/' };
 const REQUIRED = {
   poshmark: (draft) => ['title', 'description', 'price', 'category', 'condition', ...(draft.details?.size ? ['size'] : [])],
-  depop: (draft) => ['description', 'price', 'category', 'condition', ...(draft.details?.size ? ['size'] : [])],
+  depop: (draft) => ['description', 'price', 'category', 'condition', 'shipping', ...(draft.details?.size ? ['size'] : [])],
 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -89,7 +91,14 @@ async function postOne(draft) {
   try {
     await waitForTabLoad(tab.id);
     await sleep(2500);
-    const fill = await sendToTab(tab.id, { type: 'FILL_DRAFT', draft });
+    const resolved = await resolvePhotos(draft.photos);
+    if (draft.photos?.length && !resolved.photos.length) {
+      return { ok: false, keepTab: tab.id, message: `Not posted: the photos could not be attached${resolved.failed.length ? ` (${resolved.failed.join(', ')})` : ''}.` };
+    }
+    if (resolved.failed.length || resolved.skipped) {
+      return { ok: false, keepTab: tab.id, message: `Not posted: ${resolved.failed.length + resolved.skipped} photo(s) could not be prepared. ${resolved.failed.join(', ')}`.trim() };
+    }
+    const fill = await sendToTab(tab.id, { type: 'FILL_DRAFT', draft: { ...draft, photos: resolved.photos } });
     if (!fill?.ok) return { ok: false, keepTab: tab.id, message: fill?.message ?? 'The form could not be filled.' };
     const missing = REQUIRED[draft.marketplace](draft).filter((field) => !fill.filled.includes(field));
     if (missing.length) return { ok: false, keepTab: tab.id, message: `Not posted: ${missing.join(', ')} did not fill. ${fill.manual?.length ? `To do by hand: ${fill.manual.join(', ')}.` : ''}`.trim() };
